@@ -45,7 +45,8 @@ async function requestAureviaAnalysis(symbol,frames,context){
  if(!r.ok){const error=new Error(d.error||`Moteur IA indisponible (HTTP ${r.status}).`);error.code=d.code||'AI_ERROR';error.providerDiagnostics=d.providerDiagnostics||null;throw error;}
  return d;
 }
-async function fetchFrame(symbol,interval,outputsize=250){
+async function fetchFrame(symbol,interval,outputsize){
+ if(!Number.isInteger(outputsize)||outputsize<30||outputsize>500)throw new Error('Taille d’historique invalide : fournir explicitement entre 30 et 500 bougies.');
  const token=await getAnalysisAccessToken();if(!token)throw new Error('Session AUREVIA requise pour accéder aux données de marché.');
  const url=`/api/market-data?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}`;
  const r=await fetch(url,{headers:{authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(12000)});
