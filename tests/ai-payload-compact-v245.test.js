@@ -6,14 +6,14 @@ const source = await readFile(new URL('../netlify/functions/ai-analysis.mjs', im
 
 test('le moteur IA exige et conserve les 250 bougies M15 clôturées', () => {
   assert.match(source, /m15\.candles\.length!==250/);
-  assert.match(source, /const candles=m15\.candles\.map\(c=>/);
+  assert.match(source, /const candles=primary\.candles\.map\(c=>/);
   assert.doesNotMatch(source, /m15\.candles\.slice\(-40\)/);
   assert.match(source, /candleHistoryTarget:250/);
 });
 
 test('les contextes secondaires sont compactés et la sortie est plafonnée', async () => {
   assert.match(source, /function compactAIContext/);
-  assert.match(source, /compactAIContext\(m15\.indicators/);
+  assert.match(source, /compactAIContext\(primary\.indicators/);
   assert.ok(source.includes('compactMacroContext(context.macro'));
   const collaboration = await readFile(new URL('../netlify/functions/ai-collaboration.mjs', import.meta.url), 'utf8');
   assert.match(collaboration, /body\.max_tokens=1500/);
