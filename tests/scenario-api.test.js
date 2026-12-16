@@ -105,3 +105,13 @@ test('le RPC et l’API exigent le prix réel manuel pour une entrée MARKET',as
  assert.match(api,/marketOrder&&actualEntry===null/);
  assert.match(api,/prix réel d’exécution manuelle est obligatoire/i);
 });
+
+
+test('scenario-api refuse la création d’une surveillance sans preuve de confrontation signée',async()=>{
+ const old=globalThis.fetch;Object.assign(process.env,{SUPABASE_URL:'https://example.supabase.co',SUPABASE_PUBLISHABLE_KEY:'pub',SUPABASE_SERVICE_ROLE_KEY:'service'});let databaseCalled=false;
+ globalThis.fetch=async url=>{const u=String(url);if(u.includes('/auth/v1/user'))return new Response(JSON.stringify({id:'3ed0c702-03f1-4264-9e85-746d66401b51'}),{status:200});if(u.includes('/rpc/aurevia_session_is_active_for_user'))return new Response('true',{status:200});if(u.includes('/rpc/aurevia_is_admin'))return new Response('true',{status:200});databaseCalled=true;return new Response('[]',{status:200});};
+ try{
+  const r=await handler(req({action:'save',instrument:'XAUUSD',direction:'BUY',entry:100,entry_low:99,entry_high:101,stop_loss:95,take_profits:[110],summary:'Scénario M15 confronté',source:'synthesis'}));
+  assert.equal(r.statusCode,403);assert.equal(parse(r).code,'SCENARIO_CONFRONTATION_REQUIRED');assert.equal(databaseCalled,false);
+ }finally{globalThis.fetch=old;for(const k of ['SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_SERVICE_ROLE_KEY'])delete process.env[k];}
+});
