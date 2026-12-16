@@ -22,7 +22,7 @@ test('le serveur refuse tout historique M15 incomplet et transmet les 250 sans t
 
 test('chaque fournisseur de la collaboration reçoit le même historique M15 complet',async()=>{
  const source=await read('netlify/functions/ai-collaboration.mjs');
- assert.match(source,/candleCountM15:Array\.isArray\(market\.candles\)\?market\.candles\.length:0/);
+ assert.match(source,/candleCountM15=Array\.isArray\(market\.candles\)\?market\.candles\.length:0/);
  assert.match(source,/inputCandleCountM15:candleCountM15/);
  assert.match(source,/const raw=messages\.find\(m=>m\.role==='user'\)\?\.content/);
  assert.match(source,/ask\(groq,messages/);
