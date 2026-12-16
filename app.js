@@ -15,6 +15,7 @@ const symbols = Object.fromEntries(Object.entries(MARKET_INSTRUMENTS).map(([id,i
 let selectedSymbol='XAUUSD', selectedTf='15';
 let accountCurrency=null;
 let tradingViewMountToken=0, tradingViewRetryTimer=null, tradingViewResizeObserver=null;
+let tickerTapeLoadToken=0,tickerTapeRetryTimer=null,tickerTapeObserver=null;
 let economicCalendarCleanup=null;
 let deferredInstallPrompt=null;
 
@@ -185,8 +186,19 @@ function mountTradingView(){
     },200);
   }
 }
+function cleanupTickerTape(){
+  tickerTapeLoadToken++;
+  if(tickerTapeRetryTimer){clearTimeout(tickerTapeRetryTimer);tickerTapeRetryTimer=null;}
+  if(tickerTapeObserver){tickerTapeObserver.disconnect();tickerTapeObserver=null;}
+  const box=$('multiQuotesWidget');if(box?.dataset.loading==='1')box.dataset.loading='0';
+}
 function mountTickerTape(){
-  const box=$('multiQuotesWidget');if(!box||box.dataset.loaded==='1')return;
+  const box=$('multiQuotesWidget');if(!box||box.dataset.loaded==='1'||box.dataset.loading==='1')return;
+  const token=++tickerTapeLoadToken;box.dataset.loading='1';box.replaceChildren();
+  const wrapper=document.createElement('div');wrapper.className='tradingview-widget-container';wrapper.style.width='100%';
+  const widget=document.createElement('div');widget.className='tradingview-widget-container__widget';
+  const status=document.createElement('p');status.className='muted';status.textContent='Connexion au flux de cotations TradingView…';
+  const retry=document.createElement('button');retry.className='small-btn';retry.type='button';retry.textContent='Recharger les cotations TradingView';retry.hidden=true;
   const script=document.createElement('script');script.src='https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js';script.async=true;
   script.text=JSON.stringify({symbols:[
     {proName:'OANDA:XAUUSD',title:'Or / USD'},{proName:'OANDA:XAGUSD',title:'Argent / USD'},
@@ -203,9 +215,28 @@ function mountTickerTape(){
     {proName:'NASDAQ:NVDA',title:'NVIDIA'},{proName:'NASDAQ:TSLA',title:'Tesla'},
     {proName:'NASDAQ:AMZN',title:'Amazon'},{proName:'CAPITALCOM:DXY',title:'Dollar Index'}
   ],showSymbolLogo:true,isTransparent:true,displayMode:'adaptive',colorTheme:'dark',locale:'fr'});
-  const wrapper=document.createElement('div');wrapper.className='tradingview-widget-container';wrapper.style.width='100%';
-  const widget=document.createElement('div');widget.className='tradingview-widget-container__widget';wrapper.append(widget,script);
-  box.replaceChildren(wrapper);box.dataset.loaded='1';
+  const fail=()=>{
+    if(token!==tickerTapeLoadToken)return;
+    if(tickerTapeRetryTimer){clearTimeout(tickerTapeRetryTimer);tickerTapeRetryTimer=null;}
+    if(tickerTapeObserver){tickerTapeObserver.disconnect();tickerTapeObserver=null;}
+    box.dataset.loading='0';box.dataset.loaded='0';
+    status.textContent='Le flux de cotations TradingView ne répond pas. Vérifiez la connexion puis relancez le chargement.';
+    retry.hidden=false;
+  };
+  script.onerror=fail;
+  retry.addEventListener('click',()=>{cleanupTickerTape();mountTickerTape();});
+  wrapper.append(widget,script);
+  tickerTapeObserver=new MutationObserver(()=>{
+    if(token!==tickerTapeLoadToken||!wrapper.querySelector('iframe'))return;
+    if(tickerTapeRetryTimer){clearTimeout(tickerTapeRetryTimer);tickerTapeRetryTimer=null;}
+    if(tickerTapeObserver){tickerTapeObserver.disconnect();tickerTapeObserver=null;}
+    box.dataset.loading='0';box.dataset.loaded='1';
+    status.textContent='Cotations TradingView chargées.';
+    retry.hidden=true;
+  });
+  tickerTapeObserver.observe(wrapper,{childList:true,subtree:true});
+  box.replaceChildren(wrapper,status,retry);
+  tickerTapeRetryTimer=setTimeout(fail,15000);
 }
 function mountDxyChart(){
   const box=$('dxyChart');if(!box||box.dataset.loaded==='1')return;
@@ -960,7 +991,7 @@ function bindEvents(){
     document.querySelectorAll('[data-page-view]').forEach(v=>v.classList.toggle('active',v.dataset.pageView===page));
     document.querySelectorAll('[data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===page));
     $('sidebar').classList.remove('open');
-    if(page==='marches'){mountTradingView();mountDxyChart();mountTickerTape();}
+    if(page==='marches'){mountTradingView();mountDxyChart();mountTickerTape();}else cleanupTickerTape();
     if(economicCalendarCleanup&&page!=='actualites'){economicCalendarCleanup();economicCalendarCleanup=null;}
     if(page==='actualites'&&!economicCalendarCleanup){economicCalendarCleanup=initEconomicCalendar($('calendarStandalone'));}
     if(page==='positions')renderPositions();
