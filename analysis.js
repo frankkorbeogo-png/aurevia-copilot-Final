@@ -86,9 +86,11 @@ async function runInstrumentAnalysis(symbol){
   }
   const stale=Object.entries(frames).filter(([tf,d])=>!isFresh(d.candles,d.timezone,FRAME_MINUTES[tf])).map(([tf])=>tf);
   if(stale.length){latest={message:'Données multi-unités périmées',signalReason:`WAIT — bougies trop anciennes : ${stale.join(', ')}.`,decision:'WAIT',probability:null,score:null,staleFrames:stale,frames};return null;}
-  // Aligner les quatre unités sur la même fenêtre réelle. La limite M15 de 500 bougies
-  // détermine la période commune ; les autres unités sont coupées au même début.
-  const m15=frames.M15.candles;
+  // Fenêtre commune : les 480 dernières bougies M15 clôturées, soit cinq jours de marché.
+  // Les quatre unités sont coupées au timestamp de la première de ces bougies.
+  const COMMON_M15_WINDOW=480;
+  const m15=frames.M15.candles.slice(-COMMON_M15_WINDOW);
+  frames.M15.candles=m15;
   const startStamp=parseProviderTime(m15[0]?.time,frames.M15.timezone||'UTC');
   const endStamp=parseProviderTime(m15.at(-1)?.time,frames.M15.timezone||'UTC');
   if(!Number.isFinite(startStamp)||!Number.isFinite(endStamp))throw new Error('Fenêtre temporelle M15 non vérifiable.');
@@ -117,7 +119,7 @@ async function runInstrumentAnalysis(symbol){
   const rows=Object.entries(analyses).map(([tf,a])=>({tf,candles:frames[tf].candles.length,ema200:a.indicators.ema200,rsi14:a.indicators.rsi14,bias:a.structure.bias,breaks:a.structure.breaks.map(x=>x.type).join(', ')||'—'}));
   const decision={decision:aiResult?.decision||'WAIT',reason:aiResult?.summary||aiError||'Synthèse finale indisponible.',score,probability:best?.probability??null,collaboration:aiResult?.collaboration||null,scenarios,marketReading:aiResult?.marketReading||'',noScenarioReason:aiResult?.noScenarioReason||'',watchDirectives:aiResult?.watchDirectives||[],risks:aiResult?.risks||[]};
   const higherConflict=Boolean(best&&[analyses.H4,analyses.H1,analyses.M30].some(a=>!['range','indéterminé'].includes(a.structure.bias)&&a.structure.bias!==(best.side==='BUY'?'haussier':'baissier')));
-  latest={collaboration:decision.collaboration,analysisAttestation:aiResult?.analysisAttestation||null,providerDiagnostics,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
+  latest={collaboration:decision.collaboration,analysisAttestation:aiResult?.analysisAttestation||null,commonWindowM15Bars:COMMON_M15_WINDOW,providerDiagnostics,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
   return {price:primary.last.close,status:aiError?'partiel':'reçu'};
  }catch(error){latest={message:'Erreur technique pendant l’analyse',tableMessage:'Les données n’ont pas pu être traitées.',signalReason:`WAIT — erreur technique : ${error.message||'erreur inconnue'}. Aucune entrée ne sera proposée sans données valides.`,decision:'WAIT',probability:null,score:null};return null;}
 }
