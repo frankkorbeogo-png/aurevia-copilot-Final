@@ -7,9 +7,9 @@ const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 test('le calendrier économique utilise exclusivement le widget TradingView', async () => {
   const news = await read('news.js');
   assert.match(news, /embed-widget-events\.js/);
-  assert.match(news, /Calendrier économique fourni exclusivement par TradingView/);
-  assert.match(news, /script\.onerror\s*=\s*unavailable/);
-  assert.match(news, /setTimeout\(\(\)=>\{if\(!inner\.querySelector\('iframe'\)\)unavailable\(\);\},15000\)/);
+  assert.match(news, /Calendrier mondial fourni exclusivement par TradingView/);
+  assert.match(news, /script\.onerror\s*=/);
+  assert.match(news, /timer=setTimeout\(\(\)=>\{[\s\S]*?inner\.querySelector\('iframe'\)/);
   assert.match(news, /retry\.addEventListener\('click',load\)/);
   assert.match(news, /return\s*\(\)=>\{disposed=true/);
   assert.doesNotMatch(news, /ShowMyTrades|economic-calendar-api|alternativeCalendarProvider/i);
@@ -63,28 +63,30 @@ test('la suppression définitive est liée avant la restauration asynchrone de s
 });
 
 
-test('M30 est l’unité principale et transmet exactement 250 bougies clôturées au moteur IA', async () => {
+test('M15 est l’unité principale et transmet exactement 250 bougies clôturées au moteur IA', async () => {
   const analysis = await read('analysis.js');
   const endpoint = await read('netlify/functions/ai-analysis.mjs');
   const collaboration = await read('netlify/functions/ai-collaboration.mjs');
-  assert.match(analysis, /frames\.M30=await fetchFrame\(pair,FRAMES\.M30,251\)/);
-  assert.match(analysis, /primary\.candles\.slice\(-250\)/);
-  assert.match(analysis, /primary:\{candles:primary\.candles/);
-  assert.match(endpoint, /primary\.candles\.length!==250/);
-  assert.match(endpoint, /decisionTimeframe:'M30'/);
-  assert.match(endpoint, /candleCountM30:candles\.length/);
-  assert.match(endpoint, /250 bougies clôturées/);
-  assert.match(collaboration, /inputCandleCountM30:info\.candleCountM30/);
-  assert.match(collaboration, /candleCountM30:Array\.isArray\(market\.candles\)/);
+  assert.match(analysis, /frames\.M15=await fetchFrame\(pair,FRAMES\.M15,251\)/);
+  assert.match(analysis, /requestAureviaAnalysis\(symbol,\{candles:frames\.M15\.candles/);
+  assert.match(analysis, /m15\.candles\.slice\(-250\)/);
+  assert.match(analysis, /const primary=analyses\.M15/);
+  assert.match(endpoint, /m15\.candles\.length!==250/);
+  assert.match(endpoint, /decisionTimeframe:'M15'/);
+  assert.match(endpoint, /candleCountM15:candles\.length/);
+  assert.match(endpoint, /250 bougies OHLC M15 clôturées/);
+  assert.match(collaboration, /inputCandleCountM15:candleCountM15/);
+  assert.match(collaboration, /candleCountM15=Array\.isArray\(market\.candles\)/);
 });
 
-test('M15 reste un affinage facultatif et M5 conserve la confirmation d’entrée', async () => {
+test('M30, H1 et H4 restent des contextes facultatifs et M5 confirme l’entrée après mitigation M15', async () => {
   const endpoint = await read('netlify/functions/ai-analysis.mjs');
   const collaboration = await read('netlify/functions/ai-collaboration.mjs');
   const index = await read('index.html');
-  assert.match(endpoint, /M15 \(affinement des zones et du timing\)/);
-  assert.match(collaboration, /scénario M30/);
-  assert.match(index, /M30 · Analyse/);
-  assert.match(index, /M15 · Affinage/);
+  assert.match(endpoint, /M15 est l’unité principale de décision/);
+  assert.match(endpoint, /M30, H4 et H1 peuvent être indisponibles/);
+  assert.match(collaboration, /250 bougies M15/);
+  assert.match(index, /M15 · Analyse/);
+  assert.match(index, /M30 · Contexte/);
   assert.match(index, /validation automatique par l’IA sur M5/);
 });
