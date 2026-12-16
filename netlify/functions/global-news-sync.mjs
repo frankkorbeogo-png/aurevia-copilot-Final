@@ -145,6 +145,7 @@ async function syncEconomicCalendar(){
  for(let i=0;i<activeReleases.length;i+=2){
   const batch=await Promise.all(activeReleases.slice(i,i+2).map(fetchRelease));
   results.push(...batch);
+  if(i+2<activeReleases.length)await wait(1100);
  }
  const fredEvents=results.flat(),fomcEvents=buildOfficialFomcEvents(new Date()),events=[...fredEvents,...fomcEvents];
  if(events.length)await rest('economic_release_events?on_conflict=external_id',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:events.map(x=>({...x,is_active:true}))});
