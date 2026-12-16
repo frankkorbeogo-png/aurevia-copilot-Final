@@ -11,7 +11,7 @@ test('le calendrier économique utilise exclusivement le widget TradingView', as
   assert.match(news, /script\.onerror\s*=/);
   assert.match(news, /timer=setTimeout\(\(\)=>\{[\s\S]*?inner\.querySelector\('iframe'\)/);
   assert.match(news, /retry\.addEventListener\('click',load\)/);
-  assert.match(news, /return\s*\(\)=>\{disposed=true/);
+  assert.match(news, /return\s*\(\)=>\{\s*disposed=true/);
   assert.doesNotMatch(news, /ShowMyTrades|economic-calendar-api|alternativeCalendarProvider/i);
 });
 
