@@ -28,7 +28,7 @@ test('les mots de passe et jetons ne sont jamais stockés dans la liste mémoris
 test('la déconnexion conserve les comptes mémorisés tandis que la suppression définitive retire le compte local',async()=>{
  const s=await read('auth.js');
  const start=s.indexOf('async function performSignOut()');
- const end=s.indexOf('\\n}',start);
+ const end=s.indexOf('\n}',start);
  const signOut=s.slice(start,end);
  assert.doesNotMatch(signOut,/removeItem\\(REMEMBERED_ACCOUNTS_KEY/);
  assert.match(signOut,/renderRememberedAccounts\\(\\)/);
