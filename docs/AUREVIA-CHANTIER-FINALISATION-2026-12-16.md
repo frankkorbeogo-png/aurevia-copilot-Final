@@ -53,9 +53,10 @@ Les modifications de code sont sur `main`. La suite complète doit être confirm
 
 ## Procédure de déploiement manuel (à exécuter uniquement après accord)
 1. Ouvrir le projet Netlify `aurevia-copilot-ia` et vérifier que la branche de production est `main`.
-2. Les builds étant actuellement arrêtés dans les paramètres Netlify, ouvrir **Project configuration → Developer settings → Continuous deployment → Build settings** et choisir **Activate builds**. Cette action seule ne lance pas de build.
+2. Les builds étant actuellement arrêtés dans les paramètres Netlify, ouvrir **Project configuration → Developer settings → Continuous deployment → Build settings** et choisir **Activate builds**. Cette action seule ne lance pas de build, mais réactive les déclenchements futurs par push Git tant que les builds restent actifs.
 3. Ouvrir **Deploys**, choisir **Trigger deploy**, puis déclencher le déploiement de la branche de production `main`.
 4. Vérifier que le build et les fonctions sont en état `ready` avant de considérer la version comme publiée. Si l’auto-publication est suspendue, publier explicitement le déploiement prêt depuis sa page de détails.
 5. Tester le site de production et les fonctions planifiées après publication.
+6. Une fois le déploiement vérifié, réarrêter les builds si l’objectif reste de bloquer toute automatisation future. Il faudra les réactiver temporairement au prochain déploiement manuel.
 
 Ne pas utiliser Netlify Drop ni téléverser un ancien dossier `dist`. Le déploiement Git doit construire le HEAD de `main` avec `npm run build`, publier `dist/` et inclure les fonctions de `netlify/functions`. Aucun déploiement n’est lancé par cette procédure tant que l’utilisateur ne l’exécute pas ou ne l’autorise pas explicitement.
