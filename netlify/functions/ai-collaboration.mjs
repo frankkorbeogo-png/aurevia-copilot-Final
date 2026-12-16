@@ -208,7 +208,7 @@ export async function runAureviaCollaboration({messages}){
    const result=await ask(p,messagesForAI,Math.min(4200,remaining-700),{preserveSystem:true});
    const validated=validateAnalystReport(result,tf);
    const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
-   reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs};return report;
+   reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs,usage:result._providerDiagnostics?.usage||null};return report;
   }catch(e){
    providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started};
    return null;
