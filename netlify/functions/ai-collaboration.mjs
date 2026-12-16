@@ -189,7 +189,7 @@ export async function runAureviaCollaboration({messages}){
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
  const COLLABORATION_BUDGET_MS=25000;
- const STAGE_TIMEOUTS={gemini:7500,zai:3500,groq:3500,openrouter:3500};
+ const STAGE_TIMEOUTS={gemini:8500,zai:3300,groq:3300,openrouter:3300};
  const SYNTHESIS_TIMEOUT_MS=5500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
