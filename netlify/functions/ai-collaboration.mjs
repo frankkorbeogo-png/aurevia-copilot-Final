@@ -24,16 +24,16 @@ function boundedValue(value,{depth=0,maxDepth=2,arrayLimit=5,stringLimit=420}={}
  return undefined;
 }
 function compactCandleHistory(candles,{precision=7,withTimestamps=true}={}){
- if(!Array.isArray(candles)||candles.length!==CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique M30 incomplet : 250 bougies sont obligatoires.'),{code:'M30_HISTORY_INCOMPLETE'});
+ if(!Array.isArray(candles)||candles.length!==CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique M15 incomplet : 250 bougies sont obligatoires.'),{code:'M15_HISTORY_INCOMPLETE'});
  const rows=[];let previousTime=null;
  for(const candle of candles){
   const tRaw=Array.isArray(candle)?candle[0]:candle?.t;
   const time=typeof tRaw==='number'?(tRaw>1e12?Math.floor(tRaw/1000):Math.floor(tRaw)):Math.floor(Date.parse(tRaw)/1000);
   const values=Array.isArray(candle)?candle.slice(1,5):[candle?.o,candle?.h,candle?.l,candle?.c];
   const nums=values.map(v=>Number.isFinite(Number(v))?Number(Number(v).toPrecision(precision)):NaN);
-  if(!Number.isFinite(time)||nums.some(v=>!Number.isFinite(v))||nums[1]<Math.max(nums[0],nums[3])||nums[2]>Math.min(nums[0],nums[3]))throw Object.assign(new Error('Bougie M30 invalide dans le contexte IA.'),{code:'M30_CANDLE_INVALID'});
+  if(!Number.isFinite(time)||nums.some(v=>!Number.isFinite(v))||nums[1]<Math.max(nums[0],nums[3])||nums[2]>Math.min(nums[0],nums[3]))throw Object.assign(new Error('Bougie M15 invalide dans le contexte IA.'),{code:'M15_CANDLE_INVALID'});
   const timeField=withTimestamps?(previousTime===null?time:time-previousTime):undefined;
-  if(previousTime!==null&&time<=previousTime)throw Object.assign(new Error('Horodatages M30 non croissants.'),{code:'M30_CANDLE_ORDER_INVALID'});
+  if(previousTime!==null&&time<=previousTime)throw Object.assign(new Error('Horodatages M15 non croissants.'),{code:'M15_CANDLE_ORDER_INVALID'});
   rows.push(withTimestamps?[timeField,...nums]:nums);previousTime=time;
  }
  return rows;
@@ -56,7 +56,7 @@ function compactCriticPayload(data,aggressive=false){
  }:null;
  return {
   marketSummary:{
-   instrument:market.instrument,timeframe:market.timeframe,candleCountM30:market.candleCountM30,
+   instrument:market.instrument,timeframe:market.timeframe,candleCountM15:market.candleCountM15,
    latestCandles:Array.isArray(market.latestCandles)?market.latestCandles.slice(-12):[],
    indicators:boundedValue(market.indicators,{maxDepth:3,arrayLimit:4,stringLimit:180}),
    structure:boundedValue(market.structure,{maxDepth:3,arrayLimit:4,stringLimit:180}),
@@ -74,8 +74,8 @@ export function compactRoleMessages(messages,role,aggressive=false){
   if(message.role==='system'){
    const content=String(message.content||'');
    if(!aggressive)return {...message,content};
-   if(role==='groq')return {...message,content:'AUREVIA COPILOT. Analyse en français, JSON valide, aucune invention. Décision BUY/SELL/WAIT fondée sur exactement 250 bougies M30 clôturées fournies sous forme [horodatage epoch ou delta secondes, open, high, low, close], dans l’ordre chronologique. Les horodatages delta sont relatifs à la bougie précédente. M30 est prioritaire; H4/H1/M15 et macro sont des contextes facultatifs, jamais inventés. Étudie tendance, consolidation, BOS/CHoCH, liquidité, supports/résistances, EMA, RSI, MACD, Bollinger et ATR uniquement si fournis. BUY/SELL seulement avec zone de mitigation, entrée, SL structurel et 1-3 TP cohérents; activation après mitigation puis confirmation M5. WAIT si M30 réellement indécis ou données M30 essentielles invalides/périmées. Score 0-100 = confluence, jamais probabilité de gain; facteurs vérifiés pondérés somme 100. estimatedWinRate=null si non démontrable. Aucun ordre exécuté. JSON: {decision:"BUY|SELL|WAIT",summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[]}. Scénario: {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.'};
-   if(role==='openrouter')return {...message,content:'Tu es le troisième analyste indépendant AUREVIA. Analyse directement et indépendamment les 250 bougies M30 et les contextes fournis. N’attends pas les autres IA et ne prétends pas les avoir comparées. Cherche activement les faiblesses et les raisons de contredire un scénario fragile. Réponds uniquement en JSON valide, sans inventer de données. Format: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",alternativeDecision:"BUY|SELL|WAIT",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],reasoning,marketReadingScore,buyConfirmationScore,sellConfirmationScore,alternativeScenario:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'};
+   if(role==='groq')return {...message,content:'AUREVIA COPILOT. Analyse en français, JSON valide, aucune invention. Décision BUY/SELL/WAIT fondée sur exactement 250 bougies M15 clôturées fournies sous forme [horodatage epoch ou delta secondes, open, high, low, close], dans l’ordre chronologique. Les horodatages delta sont relatifs à la bougie précédente. M15 est prioritaire; H4/H1/M15 et macro sont des contextes facultatifs, jamais inventés. Étudie tendance, consolidation, BOS/CHoCH, liquidité, supports/résistances, EMA, RSI, MACD, Bollinger et ATR uniquement si fournis. BUY/SELL seulement avec zone de mitigation, entrée, SL structurel et 1-3 TP cohérents; activation après mitigation puis confirmation M5. WAIT si M15 réellement indécis ou données M15 essentielles invalides/périmées. Score 0-100 = confluence, jamais probabilité de gain; facteurs vérifiés pondérés somme 100. estimatedWinRate=null si non démontrable. Aucun ordre exécuté. JSON: {decision:"BUY|SELL|WAIT",summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[]}. Scénario: {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.'};
+   if(role==='openrouter')return {...message,content:'Tu es le troisième analyste indépendant AUREVIA. Analyse directement et indépendamment les 250 bougies M15 et les contextes fournis. N’attends pas les autres IA et ne prétends pas les avoir comparées. Cherche activement les faiblesses et les raisons de contredire un scénario fragile. Réponds uniquement en JSON valide, sans inventer de données. Format: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",alternativeDecision:"BUY|SELL|WAIT",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],reasoning,marketReadingScore,buyConfirmationScore,sellConfirmationScore,alternativeScenario:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'};
    return {...message,content:content.length>5000?content.slice(0,3500)+'\n[Instructions compactées]\n'+content.slice(-1200):content};
   }
   let data;try{data=JSON.parse(String(message.content||''));}catch{return {...message,content:String(message.content||'').slice(0,aggressive?2500:6000)};}
@@ -87,8 +87,8 @@ export function compactRoleMessages(messages,role,aggressive=false){
     data.candles=compactCandleHistory(data.candles,{precision:7,withTimestamps:true});
     const original=data;
     data={
-     instrument:original.instrument,decisionTimeframe:'M30',
-     candleEncoding:'Exactly 250 chronological M30 OHLC candles. Row 1: [epoch seconds, open, high, low, close]. Following rows: [delta seconds from prior candle, open, high, low, close].',
+     instrument:original.instrument,decisionTimeframe:'M15',
+     candleEncoding:'Exactly 250 chronological M15 OHLC candles. Row 1: [epoch seconds, open, high, low, close]. Following rows: [delta seconds from prior candle, open, high, low, close].',
      candles:original.candles,
      indicators:boundedValue(original.indicators,{maxDepth:3,arrayLimit:4,stringLimit:160}),
      structure:boundedValue(original.structure,{maxDepth:3,arrayLimit:4,stringLimit:160}),
@@ -171,31 +171,31 @@ export async function runAureviaCollaboration({messages}){
  const groq=ps.groq,openrouter=ps.openrouter,cloudflare=ps.cloudflare;
  if(!cloudflare)throw Object.assign(new Error('Cloudflare est indispensable comme contrôleur indépendant et solution de secours, mais n’est pas configuré.'),{code:'CLOUDFLARE_NOT_CONFIGURED'});
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
- const candleCountM30=Array.isArray(market.candles)?market.candles.length:0;
- const info={instrument:market.instrument||null,candleCountM30};
- if(candleCountM30!==250)throw Object.assign(new Error('Le pipeline IA exige exactement 250 bougies M30.'),{code:'M30_HISTORY_INCOMPLETE',receivedCandleCountM30:candleCountM30,requiredCandleCountM30:250});
+ const candleCountM15=Array.isArray(market.candles)?market.candles.length:0;
+ const info={instrument:market.instrument||null,candleCountM15};
+ if(candleCountM15!==250)throw Object.assign(new Error('Le pipeline IA exige exactement 250 bougies M15.'),{code:'M15_HISTORY_INCOMPLETE',receivedCandleCountM15:candleCountM15,requiredCandleCountM15:250});
  const results={groq:null,openrouter:null,cloudflare:null};
  const runTimed=async(provider,role,call)=>{
   const started=Date.now();
-  try{const result=await call();return {ok:true,provider:provider.name,model:provider.model,role,inputCandleCountM30:candleCountM30,latencyMs:Date.now()-started,...result};}
-  catch(e){return {ok:false,provider:provider.name,model:provider.model,role,error:clean(e?.message||'Erreur fournisseur',180),code:e?.code||null,networkDiagnostics:e?.networkDiagnostics||null,diagnostics:e?.diagnostics||null,latencyMs:Date.now()-started,inputCandleCountM30:candleCountM30};}
+  try{const result=await call();return {ok:true,provider:provider.name,model:provider.model,role,inputCandleCountM15:candleCountM15,latencyMs:Date.now()-started,...result};}
+  catch(e){return {ok:false,provider:provider.name,model:provider.model,role,error:clean(e?.message||'Erreur fournisseur',180),code:e?.code||null,networkDiagnostics:e?.networkDiagnostics||null,diagnostics:e?.diagnostics||null,latencyMs:Date.now()-started,inputCandleCountM15:candleCountM15};}
  };
  // Deux lectures indépendantes sur le même historique : elles s'exécutent en parallèle.
  const analysisStarted=Date.now();
  const PRIMARY_TIMEOUT_MS=8500,CLOUDFLARE_TIMEOUT_MS=11500,CRITIC_TIMEOUT_MS=7000,RETRY_TIMEOUT_MS=5500,MAX_ANALYSIS_BUDGET_MS=25000;
  const openrouterPromise=openrouter?runTimed(openrouter,'ANALYSTE_CONTREDICTEUR_INDEPENDANT',async()=>{
   const independentMessages=[
-   {role:'system',content:base+' Tu es le troisième analyste indépendant AUREVIA. Analyse directement les 250 bougies M30 et les contextes fournis, sans attendre ni copier les autres IA. Cherche aussi activement les raisons de contredire un BUY/SELL fragile. Donne ton propre biais, ta lecture structurelle, les zones, invalidations, risques et scénarios. JSON: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",alternativeDecision:"BUY|SELL|WAIT",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],reasoning,marketReadingScore,buyConfirmationScore,sellConfirmationScore,alternativeScenario:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'},
+   {role:'system',content:base+' Tu es le troisième analyste indépendant AUREVIA. Analyse directement les 250 bougies M15 et les contextes fournis, sans attendre ni copier les autres IA. Cherche aussi activement les raisons de contredire un BUY/SELL fragile. Donne ton propre biais, ta lecture structurelle, les zones, invalidations, risques et scénarios. JSON: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",alternativeDecision:"BUY|SELL|WAIT",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],reasoning,marketReadingScore,buyConfirmationScore,sellConfirmationScore,alternativeScenario:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'},
    ...messages.filter(m=>m.role!=='system')
   ];
   return await ask(openrouter,independentMessages,11000);
- }):Promise.resolve({ok:false,provider:'OpenRouter',role:'ANALYSTE_CONTREDICTEUR_INDEPENDANT',error:'Non configuré',inputCandleCountM30:candleCountM30});
+ }):Promise.resolve({ok:false,provider:'OpenRouter',role:'ANALYSTE_CONTREDICTEUR_INDEPENDANT',error:'Non configuré',inputCandleCountM15:candleCountM15});
  const [groqResult,cloudflareResult,openrouterResult]=await Promise.all([
   groq?runTimed(groq,'ANALYSTE_PRINCIPAL',async()=>{try{return await ask(groq,messages,11000);}catch(e){if(e?.providerStatus!==413&&e?.code!=='OUTPUT_TRUNCATED')return Promise.reject(e);return await ask(groq,messages,6500,{aggressive:true});}}):
-   Promise.resolve({ok:false,provider:'Groq',role:'ANALYSTE_PRINCIPAL',error:'Non configuré',inputCandleCountM30:candleCountM30}),
+   Promise.resolve({ok:false,provider:'Groq',role:'ANALYSTE_PRINCIPAL',error:'Non configuré',inputCandleCountM15:candleCountM15}),
   runTimed(cloudflare,'CONTROLE_INDEPENDANT',async()=>{
    const auditMessages=[
-    {role:'system',content:base+' Tu es le contrôleur indépendant AUREVIA. Effectue ta propre lecture des 250 bougies M30 et des contextes fournis, sans copier une conclusion externe. Identifie biais, structure, zones, invalidations et risques. Tu dois aussi pouvoir servir d’analyste de secours si Groq échoue. JSON: {decision,summary,marketReading,marketReadingScore,marketReadingFactors,buy,sell,riskLevel:"LOW|MODERATE|HIGH|CRITICAL",veto:false,vetoReason,criticalBlockers:[],risks:[],missingData:[],agreements:[],disagreements:[],noScenarioReason,watchDirectives}.'},
+    {role:'system',content:base+' Tu es le contrôleur indépendant AUREVIA. Effectue ta propre lecture des 250 bougies M15 et des contextes fournis, sans copier une conclusion externe. Identifie biais, structure, zones, invalidations et risques. Tu dois aussi pouvoir servir d’analyste de secours si Groq échoue. JSON: {decision,summary,marketReading,marketReadingScore,marketReadingFactors,buy,sell,riskLevel:"LOW|MODERATE|HIGH|CRITICAL",veto:false,vetoReason,criticalBlockers:[],risks:[],missingData:[],agreements:[],disagreements:[],noScenarioReason,watchDirectives}.'},
     ...messages.filter(m=>m.role!=='system')
    ];
    try{return await ask(cloudflare,auditMessages,12000);}
@@ -218,7 +218,7 @@ export async function runAureviaCollaboration({messages}){
  const providers={groq:groqResult,openrouter:results.openrouter,cloudflare:cloudflareResult};
  const allThree=Boolean(groqOk&&results.openrouter?.ok&&cloudflareOk);
  const fallbackUsed=!groqOk||!results.openrouter?.ok||!cloudflareOk;
- return {data:{...lead,decision,collaboration:{mode:'PARALLEL_PRIMARY_AND_INDEPENDENT_REVIEW',...info,providerOrder:['Groq + OpenRouter + Cloudflare en parallèle sur le même historique M30'],primaryProvider:leadProvider.name,primaryRole:leadRole,providers,allThreeResponded:allThree,fallbackUsed,decisionBeforeReview:dir(lead),decisionAfterReview:decision,synthesisReason:reason,agreements:critic?.agreements||[],disagreements:critic?.disagreements||[],criticalBlockers:blockers,independentCloudflareDecision:audit?dir(audit):null,marketReadingScore:clamp(lead.marketReadingScore),marketReadingFactors:arr(lead.marketReadingFactors),buyConfirmationScore:clamp(lead.buy?.confirmationScore),sellConfirmationScore:clamp(lead.sell?.confirmationScore),disclaimer:'Groq, OpenRouter et Cloudflare analysent indépendamment le même historique de 250 bougies M30 en parallèle ; la synthèse confronte ensuite leurs résultats et conserve le veto Cloudflare. Les scores sont qualitatifs et non des probabilités. Toute indisponibilité fournisseur dégrade la collaboration.'}},provider:'AUREVIA · 3 IA',model:leadProvider.model,attempts:Object.values(providers).filter(x=>x&&!x.ok)};
+ return {data:{...lead,decision,collaboration:{mode:'PARALLEL_PRIMARY_AND_INDEPENDENT_REVIEW',...info,providerOrder:['Groq + OpenRouter + Cloudflare en parallèle sur le même historique M15'],primaryProvider:leadProvider.name,primaryRole:leadRole,providers,allThreeResponded:allThree,fallbackUsed,decisionBeforeReview:dir(lead),decisionAfterReview:decision,synthesisReason:reason,agreements:critic?.agreements||[],disagreements:critic?.disagreements||[],criticalBlockers:blockers,independentCloudflareDecision:audit?dir(audit):null,marketReadingScore:clamp(lead.marketReadingScore),marketReadingFactors:arr(lead.marketReadingFactors),buyConfirmationScore:clamp(lead.buy?.confirmationScore),sellConfirmationScore:clamp(lead.sell?.confirmationScore),disclaimer:'Groq, OpenRouter et Cloudflare analysent indépendamment le même historique de 250 bougies M15 en parallèle ; la synthèse confronte ensuite leurs résultats et conserve le veto Cloudflare. Les scores sont qualitatifs et non des probabilités. Toute indisponibilité fournisseur dégrade la collaboration.'}},provider:'AUREVIA · 3 IA',model:leadProvider.model,attempts:Object.values(providers).filter(x=>x&&!x.ok)};
 }
 
 export async function runAureviaM5Confirmation({scenario, candles, indicators, structure}) {
@@ -228,12 +228,12 @@ export async function runAureviaM5Confirmation({scenario, candles, indicators, s
  if(!Array.isArray(candles)||candles.length<35)return {confirmed:false,score:0,reason:'Historique M5 insuffisant : 35 bougies clôturées sont nécessaires.'};
  const market={scenario,candles:candles.slice(-40),indicators,structure};
  const m5Base='Tu es une IA d’AUREVIA COPILOT. Réponds en français et en JSON valide. Pour cette analyse M5, CONFIRM et WAIT sont les seules décisions autorisées. Les scores sur 100 mesurent la qualité de confluence, jamais une probabilité de gain. N’invente aucun cours, indicateur ni niveau absent.';
- const system=m5Base+' Tu es l’analyste principal M5 d’AUREVIA. Tu analyses uniquement les bougies M5 clôturées fournies et le scénario M30 déjà défini. Ne modifies jamais le sens du scénario. Tu dois déterminer si une entrée raisonnable existe maintenant. Propose un prix d’entrée précis, ou WAIT si aucune entrée raisonnable. Le prix doit être appuyé par la structure, une zone de retest, une liquidité reprise ou une impulsion; ne recopie pas simplement la clôture de la dernière bougie. Ne propose jamais un prix hors de la zone M30 ou au-delà du SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,entryZoneLow:null|number,entryZoneHigh:null|number,score:0-100,reasoning,structureEvidence:[],liquidityEvidence:[],riskNotes:[],invalidation}.';
+ const system=m5Base+' Tu es l’analyste principal M5 d’AUREVIA. Tu analyses uniquement les bougies M5 clôturées fournies et le scénario M15 déjà défini. Ne modifies jamais le sens du scénario. Tu dois déterminer si une entrée raisonnable existe maintenant. Propose un prix d’entrée précis, ou WAIT si aucune entrée raisonnable. Le prix doit être appuyé par la structure, une zone de retest, une liquidité reprise ou une impulsion; ne recopie pas simplement la clôture de la dernière bougie. Ne propose jamais un prix hors de la zone M15 ou au-delà du SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,entryZoneLow:null|number,entryZoneHigh:null|number,score:0-100,reasoning,structureEvidence:[],liquidityEvidence:[],riskNotes:[],invalidation}.';
  let lead,review,audit;
  try { lead=await ask(groq,[{role:'system',content:system},{role:'user',content:JSON.stringify(market)}],6500); }
  catch(e){return {confirmed:false,score:0,reason:'Groq indisponible : aucune entrée M5 proposée. '+clean(e.message,160)};}
- const criticSystem=m5Base+' Tu es l’analyste contradicteur M5. Réévalue indépendamment le prix d’entrée proposé par Groq à partir des mêmes bougies et du scénario M30. Ne valide pas par complaisance. Réponds WAIT si le prix est trop tardif, hors zone, non justifié ou incohérent avec SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,score:0-100,verdict:"CONFIRME|CONTESTE",reasoning,criticalBlockers:[]}.';
- const controlSystem=m5Base+' Tu es le contrôleur indépendant M5. Vérifie indépendamment la sécurité du même prix proposé par Groq, la cohérence BUY/SELL, la zone M30, le SL, TP1, la fraîcheur des bougies et les risques de poursuite tardive. Tu disposes d’un veto. Ne te fie pas à une autre IA. JSON: {decision:"CONFIRM|WAIT",veto:false,vetoReason,score:0-100,reasoning,criticalBlockers:[]}.';
+ const criticSystem=m5Base+' Tu es l’analyste contradicteur M5. Réévalue indépendamment le prix d’entrée proposé par Groq à partir des mêmes bougies et du scénario M15. Ne valide pas par complaisance. Réponds WAIT si le prix est trop tardif, hors zone, non justifié ou incohérent avec SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,score:0-100,verdict:"CONFIRME|CONTESTE",reasoning,criticalBlockers:[]}.';
+ const controlSystem=m5Base+' Tu es le contrôleur indépendant M5. Vérifie indépendamment la sécurité du même prix proposé par Groq, la cohérence BUY/SELL, la zone M15, le SL, TP1, la fraîcheur des bougies et les risques de poursuite tardive. Tu disposes d’un veto. Ne te fie pas à une autre IA. JSON: {decision:"CONFIRM|WAIT",veto:false,vetoReason,score:0-100,reasoning,criticalBlockers:[]}.';
  const [reviewResult,auditResult]=await Promise.allSettled([
   ask(openrouter,[{role:'system',content:criticSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500),
   ask(cloudflare,[{role:'system',content:controlSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500)
