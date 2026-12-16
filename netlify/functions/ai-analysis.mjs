@@ -52,7 +52,6 @@ export async function handler(event){
  const {instrument,frames,context={}}=body;
  if(!allowed.has(instrument)||!frames||typeof frames!=='object')return json(400,{error:'Les quatre unités H4, H1, M30 et M15 sont obligatoires.',code:'TIMEFRAME_HISTORY_INVALID'});
  const limits={H4:42,H1:168,M30:336,M15:500},minutes={H4:240,H1:60,M30:30,M15:15},COMMON_M15_WINDOW=500;
- if(!Array.isArray(frames.M15?.candles)||frames.M15.candles.length<250)return json(400,{error:`Historique M15 insuffisant : ${Array.isArray(frames.M15?.candles)?frames.M15.candles.length:0}/250 bougies clôturées minimum.`,code:'M15_HISTORY_BELOW_MINIMUM',minimum:250,received:Array.isArray(frames.M15?.candles)?frames.M15.candles.length:0});
  for(const tf of Object.keys(limits)){
   const f=frames[tf],candles=f?.candles;
   if(!Array.isArray(candles)||candles.length<30||candles.length>limits[tf])return json(400,{error:tf+' : historique OHLC absent ou hors limite.',code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:limits[tf]});
