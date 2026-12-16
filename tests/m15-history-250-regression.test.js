@@ -11,7 +11,7 @@ test('le client charge 42 H4, 168 H1, 336 M30 et jusqu’à 500 M15',async()=>{
 test('le serveur applique les mêmes plafonds et prend M15 comme unité de décision finale',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
  assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);assert.match(source,/decisionTimeframe:'M15'/);
- assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);assert.match(source,/candleHistoryComplete:m15\.length===500/);assert.match(source,/COMMON_M15_WINDOW=500/);
+ assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);assert.match(source,/candleHistoryComplete:m15\.length===COMMON_M15_WINDOW/);assert.match(source,/COMMON_M15_WINDOW=500/);
 });
 test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien historique M15 de 250 bougies',async()=>{
  const source=await read('netlify/functions/ai-collaboration.mjs');
