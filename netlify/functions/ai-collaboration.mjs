@@ -1,5 +1,6 @@
 import { configuredAIProviders } from './_ai-provider.mjs';
 import {validateM5AIConsensus} from '../../m5-entry-validation.js';
+import {validateAnalystReport,analystRolePrompt,arbitrationPrompt} from './ai-contracts.mjs';
 
 const clean=(v,n=900)=>String(v??'').replace(/[\\r\\n\\t]+/g,' ').slice(0,n);
 const clamp=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Math.round(Number(v)))):null;
@@ -191,7 +192,7 @@ export async function runAureviaCollaboration({messages}){
    volumeProfile:boundedValue(f.volumeProfile,{maxDepth:3,arrayLimit:6,stringLimit:180}),
    lastClose:f.candles.at(-1)?.close??null};
  };
- const promptFor=(tf,prior)=>`AUREVIA COPILOT — analyste séquentiel ${tf}. Tu es chargé uniquement de l'étape ${tf}. Les données OHLC et indicateurs de ${tf} sont prioritaires. Lis les rapports antérieurs comme contexte, sans les recopier aveuglément. Ne prétends pas avoir analysé une unité absente. Fournis une analyse détaillée et structurée : biais/tendance, force, structure BOS/CHoCH, liquidité et sweeps, supports/résistances, EMA/RSI/MACD/Bollinger/ATR si fournis, scénarios haussier et baissier, niveaux, invalidations, risques, accords/désaccords avec les rapports précédents. À H4/H1/M30, ne décide pas seul de l'entrée finale : documente ton rapport. À M15, propose BUY/SELL/WAIT et un scénario avec entrée, SL, TP si défendable. Score 0-100 = qualité de confluence, pas probabilité de gain. Réponds en JSON valide : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}.`;
+ const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
  const run=async(tf,id,prior)=>{
   const p=ps[id];
   if(!p){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur non configuré'};return null;}
@@ -200,7 +201,8 @@ export async function runAureviaCollaboration({messages}){
   const started=Date.now();
   try{
    const result=await ask(p,messagesForAI,4200,{preserveSystem:true});
-   const report={...result,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
+   const validated=validateAnalystReport(result,tf);
+   const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
    reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs};return report;
   }catch(e){
    providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started};
@@ -222,7 +224,7 @@ export async function runAureviaCollaboration({messages}){
   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'cloudflare',error:'Cloudflare non configuré'}};
   return {data:{decision:'WAIT',summary:'Synthèse finale impossible : Cloudflare non configuré.',buy:null,sell:null,risks:['Contrôle final indisponible'],missingData:['Cloudflare'],collaboration},provider:'AUREVIA · chaîne séquentielle'};
  }
- const finalPrompt='Tu es le DERNIER IA d’AUREVIA COPILOT et le synthétiseur final. Tu interviens après Gemini H4, Z.AI H1, Groq M30 et OpenRouter M15. Tu dois lire les quatre rapports complets, les comparer, identifier accords, contradictions, erreurs de raisonnement et niveaux incompatibles, puis produire TOI-MÊME la synthèse finale. Tu n’es pas un simple validateur. Tu as le dernier mot et un veto de sécurité. Si un rapport essentiel est incohérent, incomplet ou contradictoire sans résolution fiable, choisis WAIT. La décision finale BUY/SELL/WAIT doit être cohérente avec M15 et les unités supérieures. Ne prétends pas recalculer des indicateurs absents. Les scores 0-100 sont qualitatifs, jamais une probabilité de gain. Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
+ const finalPrompt=arbitrationPrompt()+' Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
  const started=Date.now();
  let finalReport=null;
  try{
