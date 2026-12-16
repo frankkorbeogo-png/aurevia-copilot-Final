@@ -1,4 +1,4 @@
-import { loadInstrumentAnalysis, getAnalysisState } from './analysis.js';
+import { loadInstrumentAnalysis, getAnalysisState, formatProviderDiagnostics } from './analysis.js';
 import { MARKET_INSTRUMENTS } from './market-catalog.js';
 import { getMarketStatus } from './market-hours.js';
 import { calculatePositionRisk } from './risk.js';
@@ -285,6 +285,7 @@ async function loadAnalysis(){
   if(state.marketReading)detailBlocks.push('LECTURE DÉTAILLÉE DU MARCHÉ :\n'+state.marketReading);
   if(state.risks?.length)detailBlocks.push('RISQUES :\n'+state.risks.map(x=>'• '+(typeof x==='string'?x:JSON.stringify(x))).join('\n'));
   if(state.decisionDetails?.missingData?.length)detailBlocks.push('DONNÉES MANQUANTES :\n'+state.decisionDetails.missingData.map(x=>'• '+(typeof x==='string'?x:JSON.stringify(x))).join('\n'));
+  const providerDiagnosticsText=formatProviderDiagnostics(state.providerDiagnostics);if(providerDiagnosticsText)detailBlocks.push(providerDiagnosticsText);
   $('signalExplain').textContent=(state.signalReason||'WAIT : données ou confirmations insuffisantes. Aucune probabilité n’est publiée sans calibration historique.')+watchText+(detailBlocks.length?'\n\n'+detailBlocks.join('\n\n'):'')+(selectedSymbol==='XAUUSD'?`\n\nContexte macro : ${macro?.configured?`sources macro chargées · DXY ${macro.dxy?.usableForDirectionalBias?'horodaté et exploitable':'non exploitable ou indisponible'} · FRED ${macro.fred?.availableSeries??0}/${macro.fred?.totalSeries??6} séries disponibles (dernière observation ${macro.fred?.asOf||'inconnue'}).`:(macro?.notice||'Données macro non disponibles ; aucun biais macro n’est supposé.')}`:'');
   if(analyzeStatus)analyzeStatus.textContent=state.message||'Analyse terminée.';
   $('probabilityValue').textContent=Number.isFinite(state.score)?`${state.score} / 100`:'—';$('probabilityBar').style.width=`${Number.isFinite(state.score)?Math.max(0,Math.min(100,state.score)):0}%`;
