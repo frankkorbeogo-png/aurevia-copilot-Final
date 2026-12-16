@@ -77,13 +77,12 @@ test('les horaires des sessions sont affichés en heure du Burkina Faso avec DST
   assert.match(app, /America\/New_York/);
 });
 
-test('M15 est prioritaire et les unités de contexte sont chargées après lui', async () => {
-  const analysis = await readFile(new URL('../analysis.js', import.meta.url), 'utf8');
-  assert.match(analysis, /frames\.M15=await fetchFrame/);
-  assert.match(analysis, /if\(frames\.M15\)/);
-  assert.match(analysis, /Promise\.allSettled/);
-  assert.match(analysis, /requiredMissing/);
-  assert.doesNotMatch(analysis, /M5:'5min'/);
+test('les quatre historiques du pipeline sont chargés en parallèle et M5 reste séparé',async()=>{
+ const analysis=await readFile(new URL('../analysis.js',import.meta.url),'utf8');
+ assert.match(analysis,/H4:\{interval:'4h',count:42\}/);assert.match(analysis,/H1:\{interval:'1h',count:168\}/);
+ assert.match(analysis,/M30:\{interval:'30min',count:336\}/);assert.match(analysis,/M15:\{interval:'15min',count:500\}/);
+ assert.match(analysis,/Promise\.allSettled/);assert.match(analysis,/Les quatre unités sont nécessaires au pipeline séquentiel/);
+ assert.doesNotMatch(analysis,/M5:'5min'/);
 });
 
 
