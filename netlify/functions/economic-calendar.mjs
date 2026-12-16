@@ -46,7 +46,7 @@ export async function handler(event) {
       currency: cleanText(row.currency || '—'),
       impact: cleanText(row.impact || 'non précisé'),
       source: cleanText(row.source_provider || 'Source non précisée'),
-      sourceUrl: /^https?:\\/\\//i.test(String(row.source_url || '')) ? row.source_url : null,
+      sourceUrl: /^https?:\/\//i.test(String(row.source_url || '')) ? row.source_url : null,
       timeBasis: cleanText(row.time_basis || 'source non précisée')
     })).filter(item => item.name && Number.isFinite(Date.parse(item.scheduledAt)));
     return json(200, { ok: true, source: 'AUREVIA official economic calendar', asOf: now.toISOString(), events });
