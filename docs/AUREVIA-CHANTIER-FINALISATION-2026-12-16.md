@@ -60,3 +60,15 @@ Les modifications de code sont sur `main`. La suite complète doit être confirm
 6. Une fois le déploiement vérifié, réarrêter les builds si l’objectif reste de bloquer toute automatisation future. Il faudra les réactiver temporairement au prochain déploiement manuel.
 
 Ne pas utiliser Netlify Drop ni téléverser un ancien dossier `dist`. Le déploiement Git doit construire le HEAD de `main` avec `npm run build`, publier `dist/` et inclure les fonctions de `netlify/functions`. Aucun déploiement n’est lancé par cette procédure tant que l’utilisateur ne l’exécute pas ou ne l’autorise pas explicitement.
+
+
+## Renforcement des preuves de scénario — 16 décembre 2026
+- Le pipeline /api/ai-analysis émet désormais une attestation HMAC liée au compte, à l’instrument, à la direction et à l’empreinte complète des niveaux du scénario (entrée, zone, SL, TP et type/prix d’ordre). Durée de validité : 5 minutes.
+- /api/ai-confrontation refuse toute analyse non attestée et ne délivre une preuve de confrontation que si la zone personnelle correspond exactement à la zone du scénario M15 attesté.
+- La preuve de confrontation est liée au nonce de l’attestation initiale, à tous les niveaux, au compte et à l’instrument. Elle expire après 15 minutes.
+- scenario-api revérifie l’empreinte exacte et consomme le nonce via aurevia_consume_scenario_confrontation_proof avant l’insertion. Une preuve rejouée est refusée. En cas de migration absente ou de RPC indisponible, l’enregistrement échoue fermé.
+- La migration 20261216190000_aurevia_single_use_server_attested_scenario_proofs.sql est ajoutée à main, mais **n’a pas été exécutée sur Supabase**. Elle doit être appliquée avant de déployer le code qui consomme le RPC.
+- Le secret de signature dédié AUREVIA_SCENARIO_PROOF_SECRET est pris en charge. À défaut, une clé de signature distincte est dérivée par HMAC à partir de la clé de service Supabase (séparation de domaine).
+- Fenêtre commune explicitée : les 480 dernières bougies M15 clôturées, correspondant à cinq jours de marché continu ; les historiques H4/H1/M30 sont alignés sur le timestamp de la première bougie M15 retenue. Les plafonds analystes restent H4 42, H1 168, M30 336 et M15 500.
+- Limite à garder en tête : les bougies OHLC transmises à ai-analysis sont toujours préparées par le client. L’attestation garantit que les niveaux sont ceux produits par le pipeline serveur pour ces données ; elle ne constitue pas, à elle seule, une preuve indépendante de provenance des bougies.
+- Aucun build, preview, déploiement ou changement Supabase n’a été effectué.
