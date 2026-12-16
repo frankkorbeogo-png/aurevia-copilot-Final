@@ -54,7 +54,7 @@ async function requestAureviaAnalysis(symbol,m15,context){
  return d;
 }
 async function fetchFrame(symbol,interval,outputsize=250){
- const token=await getAnalysisAccessToken();if(!token)throw new Error('Connexion Google requise pour les données de marché.');
+ const token=await getAnalysisAccessToken();if(!token)throw new Error('Session AUREVIA requise pour accéder aux données de marché.');
  const url=`/api/market-data?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}`;
  // Une seule tentative par unité : les retries côté client consomment des crédits
  // supplémentaires et aggravent un quota déjà atteint. Le serveur mutualise les appels.
