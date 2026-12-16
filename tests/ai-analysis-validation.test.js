@@ -10,10 +10,12 @@ test('le endpoint IA authentifié délègue au routeur multi-fournisseurs',async
  assert.match(source,/decisionTimeframe:'M15'/);
 });
 
-test('le serveur exige 250 bougies M15 fraîches et laisse M30 facultatif',async()=>{
+test('le serveur exige les quatre historiques séquentiels et plafonne M15 à 500 bougies',async()=>{
  const source=await (await import('node:fs/promises')).readFile(new URL('../netlify/functions/ai-analysis.mjs',import.meta.url),'utf8');
- assert.match(source,/m15\.candles\.length!==250/);
- assert.match(source,/M15_HISTORY_INCOMPLETE/);
+ assert.match(source,/Les quatre unités H4, H1, M30 et M15 sont obligatoires/);
+ assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);
+ assert.match(source,/TIMEFRAME_HISTORY_INVALID/);
+ assert.match(source,/TIMEFRAME_HISTORY_STALE/);
  assert.match(source,/decisionTimeframe:'M15'/);
- assert.doesNotMatch(source,/M30_CONTEXT_REQUIRED|m30Age/);
+ assert.match(source,/candleHistoryTarget:500/);
 });
