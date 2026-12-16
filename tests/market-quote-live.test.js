@@ -17,6 +17,14 @@ test('markets page mounts the TradingView ticker tape used for multi-instrument 
  assert.match(app,/function mountTickerTape\(\)/);
  assert.match(app,/multiQuotesWidget/);
 });
+test('ticker tape verifies iframe load and offers a retry when TradingView fails',()=>{
+ assert.match(app,/script\.onerror=fail/);
+ assert.match(app,/tickerTapeObserver=new MutationObserver/);
+ assert.match(app,/wrapper\.querySelector\('iframe'\)/);
+ assert.match(app,/tickerTapeRetryTimer=setTimeout\(fail,15000\)/);
+ assert.match(app,/Recharger les cotations TradingView/);
+ assert.match(app,/else cleanupTickerTape\(\)/);
+});
 test('verified selected quote is reflected in its instrument tile and home watchlist',()=>{
  assert.match(app,/ticker-live-price/);
  assert.match(app,/\.home-asset\[data-symbol=/);
