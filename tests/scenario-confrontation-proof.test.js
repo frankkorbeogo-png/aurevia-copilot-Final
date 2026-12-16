@@ -29,6 +29,7 @@ test('la preuve expire après quinze minutes et ne peut pas être modifiée',()=
 test('la migration protège le registre de nonce et rend la consommation atomique',async()=>{
  const sql=await readFile(new URL('../supabase/migrations/20261216190000_aurevia_single_use_server_attested_scenario_proofs.sql',import.meta.url),'utf8');
  const api=await readFile(new URL('../netlify/functions/scenario-api.mjs',import.meta.url),'utf8');
+ const confrontation=await readFile(new URL('../netlify/functions/ai-confrontation.mjs',import.meta.url),'utf8');
  assert.match(sql,/enable row level security/i);
  assert.match(sql,/revoke all on public\.aurevia_scenario_confrontation_proofs from public, anon, authenticated/i);
  assert.match(sql,/on conflict\(nonce\) do nothing/i);
@@ -36,4 +37,11 @@ test('la migration protège le registre de nonce et rend la consommation atomiqu
  assert.match(sql,/grant execute on function public\.aurevia_consume_scenario_confrontation_proof[\s\S]*to service_role/i);
  assert.match(api,/rpc\/aurevia_consume_scenario_confrontation_proof/);
  assert.match(api,/consumed!==true/);
+ assert.match(sql,/aurevia_scenario_analysis_attestations/);
+ assert.match(sql,/on conflict\\(nonce\\) do nothing/);
+ assert.match(sql,/aurevia_consume_scenario_analysis_attestation/);
+ assert.match(sql,/grant execute on function public\\.aurevia_consume_scenario_analysis_attestation[\\s\\S]*to service_role/i);
+ assert.match(confrontation,/rpc\\/aurevia_consume_scenario_analysis_attestation/);
+ assert.match(confrontation,/await consumeAnalysisAttestation/);
+
 });
