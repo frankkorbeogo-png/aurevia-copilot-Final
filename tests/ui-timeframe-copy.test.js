@@ -12,10 +12,9 @@ test('aucune documentation ne présente M1 comme unité de confirmation d’entr
  assert.match(html,/M1 reste une vue facultative et ne confirme jamais l’entrée/);
 });
 
-test('le guide décrit les trois rôles IA de la confirmation M5',()=>{
- assert.match(html,/Groq propose le prix de référence/);
- assert.match(html,/OpenRouter le contre-vérifie/);
- assert.match(html,/Cloudflare contrôle le risque/);
+test('le guide décrit les rôles réels des trois IA de la confirmation M5',()=>{
+ assert.match(html,/après mitigation de la zone M15, Groq propose le prix d’entrée, OpenRouter le conteste et Cloudflare contrôle le risque/);
+ assert.match(html,/Aucun ordre n’est exécuté automatiquement/);
 });
 
 test('les estimations de réussite ne sont pas présentées comme des probabilités statistiques calibrées',()=>{
