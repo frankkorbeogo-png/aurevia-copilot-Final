@@ -14,5 +14,5 @@ test('le calendrier TradingView est mondial et affiche un état si le widget tar
  assert.match(s,/mount\.replaceChildren\(widget\)/);assert.match(s,/timer=setTimeout/);assert.match(s,/style\.height='min\(760px, 78vh\)'/);
 });
 test('le calendrier reste séparé du contexte macro',async()=>{const s=await read('news.js');assert.doesNotMatch(s,/api\/macro-context/);});
-test('le cache PWA est versionné pour la mise à jour',async()=>{const s=await read('sw.js');assert.match(s,/aurevia-shell-v2\.4\.22/);});
+test('le cache PWA est versionné pour la mise à jour',async()=>{const s=await read('sw.js');assert.match(s,/aurevia-shell-v2\.4\.23/);});
 test('aucune route de secours AUREVIA ne subsiste pour le calendrier',async()=>{const s=await read('netlify.toml');assert.doesNotMatch(s,/\/api\/economic-calendar/);});
