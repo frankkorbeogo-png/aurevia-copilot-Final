@@ -59,6 +59,7 @@ test('FRED requests respect the two-requests-per-second limit and retry HTTP 429
  const source=await readFile(new URL('../netlify/functions/global-news-sync.mjs',import.meta.url),'utf8');
  assert.match(source,/RELEASE_BATCHES=Object\.freeze\(\[\[10,50\],\[46,53\],\[9\]\]\)/);
  assert.match(source,/for\(let i=0;i<activeReleases\.length;i\+=2\)/);
+ assert.match(source,/if\(i\+2<activeReleases\.length\)await wait\(1100\)/);
  assert.match(source,/signal:AbortSignal\.timeout\(2500\)/);
  assert.match(source,/response\.status===429&&attempt===0/);
 });
