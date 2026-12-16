@@ -56,9 +56,9 @@ test('OpenRouter critic payload is bounded and preserves decision levels',()=>{
  assert.equal(out.groqAnalysis.sell.stopLoss,3710);
  assert.ok(result[0].content.length<12000);
 });
-test('M30 invalid candle count is rejected rather than silently shortened',()=>{
+test('M15 invalid candle count is rejected rather than silently shortened',()=>{
  const p=payload();p.candles=p.candles.slice(-249);
- assert.throws(()=>compactRoleMessages([{role:'user',content:JSON.stringify(p)}],'groq',true),{code:'M30_HISTORY_INCOMPLETE'});
+ assert.throws(()=>compactRoleMessages([{role:'user',content:JSON.stringify(p)}],'groq',true),{code:'M15_HISTORY_INCOMPLETE'});
 });
 
 test('Initial Groq request retains full OHLC object schema and all 250 candles',()=>{

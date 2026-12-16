@@ -5,18 +5,18 @@ const read=async f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('le calendrier affiche TradingView directement sans attendre un endpoint tiers',async()=>{
  const s=await read('news.js'),app=await read('app.js');
  assert.match(s,/embed-widget-events\.js/);
- assert.match(app,/page==='actualites'[\s\S]*?initEconomicCalendar\(\$\('calendarStandalone'\),getAnalysisAccessToken\)/);
+ assert.match(app,/page==='actualites'[\s\S]*?initEconomicCalendar\(\$\('calendarStandalone'\)\)/);
  assert.match(s,/renderTradingView|tradingview-widget-container/);
  assert.match(s,/locale:'fr'/);
  assert.match(s,/colorTheme:'dark'/);
- assert.match(s,/fetch\('\/api\/economic-calendar'/);assert.match(s,/renderCalendarTable/);
+ assert.doesNotMatch(s,/fetch\('\/api\/economic-calendar'/);assert.doesNotMatch(s,/renderCalendarTable/);
  assert.doesNotMatch(s,/renderCalendar\(container,payload\)/);
 });
 test('le calendrier TradingView est mondial et visible dès son montage',async()=>{
  const s=await read('news.js');
  assert.match(s,/importanceFilter:'-1,0,1'/);
  assert.doesNotMatch(s,/countryFilter:/);
- assert.match(s,/mount\.replaceChildren\(widget\)/);assert.match(s,/fallbackTimer=setTimeout/);
+ assert.match(s,/mount\.replaceChildren\(widget\)/);assert.match(s,/timer=setTimeout/);
  assert.match(s,/height='min\(760px, 78vh\)'/);
 });
 test('le calendrier reste séparé du contexte macro',async()=>{

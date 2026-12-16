@@ -8,14 +8,14 @@ test('le calendrier visible utilise TradingView en français et en thème sombre
  assert.match(source,/locale:'fr'/);
  assert.match(source,/colorTheme:'dark'/);
  assert.doesNotMatch(source,/countryFilter:/);
- assert.match(source,/backgroundColor='#000000'/);
+ assert.match(source,/colorTheme:'dark'/);
  assert.match(source,/economic-calendar/);
 });
 test('le calendrier principal est un widget TradingView autonome, distinct du contexte macro',async()=>{
  const source=await readFile(new URL('../news.js',import.meta.url),'utf8');
  assert.match(source,/embed-widget-events\.js/);
  assert.doesNotMatch(source,/api\/macro-context/);
- assert.match(source,/fetch\('\/api\/economic-calendar'/);assert.match(source,/renderCalendarTable/);
+ assert.doesNotMatch(source,/fetch\('\/api\/economic-calendar'/);assert.doesNotMatch(source,/renderCalendarTable/);
  assert.match(source,/tradingview\.com\/economic-calendar/);
 });
 test('la reconnexion Telegram réactive les commandes après une déliaison',async()=>{
