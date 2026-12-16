@@ -16,5 +16,5 @@ test('le serveur applique les mêmes plafonds et prend M15 comme unité de déci
 test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien historique M15 de 250 bougies',async()=>{
  const source=await read('netlify/functions/ai-collaboration.mjs');
  assert.match(source,/timeframe:"M30"/);assert.match(source,/decisionTimeframe:'M30'/);assert.match(source,/336 chronological M30 OHLC candles/);
- assert.match(source,/inputCandleCountM15/);
+ assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
 });
