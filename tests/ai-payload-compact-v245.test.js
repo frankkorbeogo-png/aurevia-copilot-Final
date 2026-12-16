@@ -23,6 +23,8 @@ test('le client charge les fenêtres définies pour les quatre analystes',async(
  assert.match(client,/H1:\{interval:'1h',count:168\}/);
  assert.match(client,/M30:\{interval:'30min',count:336\}/);
  assert.match(client,/M15:\{interval:'15min',count:500\}/);
+ assert.match(client,/COMMON_M15_WINDOW=480/);
+ assert.match(client,/slice\(-COMMON_M15_WINDOW\)/);
  assert.match(client,/requestAureviaAnalysis\(symbol,aiFrames/);
  assert.match(client,/async function fetchFrame\(symbol,interval,outputsize\)/);
  assert.match(client,/outputsize<30\|\|outputsize>500/);
