@@ -210,14 +210,17 @@ export async function runAureviaCollaboration({messages}){
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
   const started=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
-  if(remaining<1200){providerStatus[tf]={ok:false,provider:p.name,error:'Budget global de collaboration épuisé',code:'BUDGET_EXHAUSTED',latencyMs:0};return null;}
+  const laterAnalysts=order.length-order.findIndex(([stage])=>stage===tf)-1;
+  const reservedForLater=laterAnalysts*3300+SYNTHESIS_TIMEOUT_MS+700;
+  const timeoutMs=Math.min(STAGE_TIMEOUTS[id]||3300,remaining-reservedForLater);
+  if(timeoutMs<700){providerStatus[tf]={ok:false,provider:p.name,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
   try{
-   const result=await ask(p,messagesForAI,Math.min(4200,remaining-700),{preserveSystem:true});
+   const result=await ask(p,messagesForAI,timeoutMs,{preserveSystem:true});
    const validated=validateAnalystReport(result,tf);
    const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
    reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs,usage:result._providerDiagnostics?.usage||null};return report;
   }catch(e){
-   providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started};
+   providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null};
    return null;
   }
  };
@@ -245,9 +248,11 @@ export async function runAureviaCollaboration({messages}){
  const started=Date.now();
  let finalReport=null;
  try{
-  finalReport=await ask(cloudflare,[{role:'system',content:finalPrompt},{role:'user',content:JSON.stringify({instrument:market.instrument,decisionTimeframe:'M15',period:market.period||null,timeframeReports:reports,macro:boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180})})}],Math.min(6500,remainingForSynthesis-700),{preserveSystem:true});
+  const synthesisTimeout=Math.min(SYNTHESIS_TIMEOUT_MS,remainingForSynthesis-700);
+  if(synthesisTimeout<700)throw Object.assign(new Error('Budget insuffisant pour la synthèse finale Cloudflare.'),{code:'BUDGET_EXHAUSTED'});
+  finalReport=await ask(cloudflare,[{role:'system',content:finalPrompt},{role:'user',content:JSON.stringify({instrument:market.instrument,decisionTimeframe:'M15',period:market.period||null,timeframeReports:reports,macro:boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180})})}],synthesisTimeout,{preserveSystem:true});
  }catch(e){
-  providerStatus.SYNTHESIS={ok:false,provider:cloudflare.name,error:clean(e.message||'Erreur Cloudflare',180),code:e.code||null};
+  providerStatus.SYNTHESIS={ok:false,provider:cloudflare.name,error:clean(e.message||'Erreur Cloudflare',180),code:e.code||null,diagnostics:e.diagnostics||e.networkDiagnostics||null};
   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:providerStatus.SYNTHESIS.error}};
   return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Cloudflare n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Cloudflare.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
