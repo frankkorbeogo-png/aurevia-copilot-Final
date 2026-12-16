@@ -2,7 +2,7 @@ import {createHmac,timingSafeEqual,randomUUID} from 'node:crypto';
 
 const ANALYSIS_TTL_MS=5*60*1000;
 const PROOF_TTL_MS=15*60*1000;
-const secret=()=>String(process.env.AUREVIA_SCENARIO_PROOF_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
+const secret=()=>{const dedicated=String(process.env.AUREVIA_SCENARIO_PROOF_SECRET||'').trim();if(dedicated)return dedicated;const master=String(process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();return master?createHmac('sha256',master).update('AUREVIA_SCENARIO_PROOF_SIGNING_KEY_V2').digest('hex'):'';};
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const signature=value=>createHmac('sha256',secret()).update(value).digest('base64url');
 const numeric=value=>value===null||value===undefined||value===''?null:Number.isFinite(Number(value))?Number(value):null;
