@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-test('le client charge 42 H4, 168 H1, 336 M30 et jusqu’à 500 M15',async()=>{
+test('le client charge 42 H4, 168 H1, 336 M30 et jusqu’à 500 M15 sans minimum arbitraire de 250',async()=>{
  const source=await read('analysis.js');
  assert.match(source,/H4:\{interval:'4h',count:42\}/);assert.match(source,/H1:\{interval:'1h',count:168\}/);
  assert.match(source,/M30:\{interval:'30min',count:336\}/);assert.match(source,/M15:\{interval:'15min',count:500\}/);
