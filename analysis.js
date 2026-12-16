@@ -18,6 +18,12 @@ const inFlight=new Map();
 const retryAfter=new Map();
 const ANALYSIS_COOLDOWN_MS=60000;
 export function getAnalysisState(){return latest;}
+export function formatProviderDiagnostics(providerDiagnostics){
+ const attempts=Array.isArray(providerDiagnostics?.attempts)?providerDiagnostics.attempts:[];
+ if(!attempts.length)return '';
+ const lines=attempts.map(a=>{const name=a.provider||a.stage||'fournisseur';const status=a.status||'INCONNU';const code=a.code||'—';const elapsedMs=Number.isFinite(Number(a.elapsedMs))?Number(a.elapsedMs):null;const issue=a.issue?` · ${String(a.issue).slice(0,220)}`:'';return `AUREVIA : ${name} · ${status} · ${code} · ${elapsedMs===null?'—':elapsedMs+' ms'}${issue}`;});
+ return `Diagnostic fournisseurs\n${lines.join('\n')}`;
+}
 export function parseProviderTime(value,zone){
  const raw=String(value||'').trim();if(!raw)return NaN;
  // Les horodatages ISO avec Z ou offset sont déjà absolus.
@@ -36,7 +42,7 @@ async function requestAureviaAnalysis(symbol,frames,context){
  const token=await getAnalysisAccessToken();if(!token)throw new Error('Connexion requise pour solliciter le moteur IA.');
  const r=await fetch('/api/ai-analysis',{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({instrument:symbol,frames,context}),cache:'no-store',signal:AbortSignal.timeout(55000)});
  const d=await r.json().catch(()=>({}));
- if(!r.ok){const error=new Error(d.error||`Moteur IA indisponible (HTTP ${r.status}).`);error.code=d.code||'AI_ERROR';throw error;}
+ if(!r.ok){const error=new Error(d.error||`Moteur IA indisponible (HTTP ${r.status}).`);error.code=d.code||'AI_ERROR';error.providerDiagnostics=d.providerDiagnostics||null;throw error;}
  return d;
 }
 async function fetchFrame(symbol,interval,outputsize=250){
@@ -101,15 +107,16 @@ async function runInstrumentAnalysis(symbol){
    const data=frames[tf],a=analyses[tf];
    aiFrames[tf]={candles:data.candles,timezone:data.timezone||'UTC',periodStart:data.candles[0].time,periodEnd:data.candles.at(-1).time,indicators:a.indicators,structure:a.structure,patterns:a.patterns,volumeProfile:a.volumeProfile,fibonacci:a.fibonacci};
   }
-  let aiResult=null,aiError=null;
-  try{aiResult=await requestAureviaAnalysis(symbol,aiFrames,{macro:buildMacroContextForAI(macroContext)});}catch(error){aiError=error.message||'Moteur IA indisponible';}
+  let aiResult=null,aiError=null,providerDiagnostics=null;
+  try{aiResult=await requestAureviaAnalysis(symbol,aiFrames,{macro:buildMacroContextForAI(macroContext)});}catch(error){aiError=error.message||'Moteur IA indisponible';providerDiagnostics=error.providerDiagnostics||null;}
+  providerDiagnostics=aiResult?.providerDiagnostics||providerDiagnostics;
   const primary=analyses.M15,scenarios=aiResult?.scenarios||{buy:null,sell:null};
   const best=aiResult?.decision==='BUY'?scenarios.buy:aiResult?.decision==='SELL'?scenarios.sell:null;
   const score=aiResult?(best?.score??best?.scoreComponents?.filter(x=>x.passed).reduce((a,x)=>a+(x.weight||0),0)??null):null;
   const rows=Object.entries(analyses).map(([tf,a])=>({tf,candles:frames[tf].candles.length,ema200:a.indicators.ema200,rsi14:a.indicators.rsi14,bias:a.structure.bias,breaks:a.structure.breaks.map(x=>x.type).join(', ')||'—'}));
   const decision={decision:aiResult?.decision||'WAIT',reason:aiResult?.summary||aiError||'Synthèse finale indisponible.',score,probability:best?.probability??null,collaboration:aiResult?.collaboration||null,scenarios,marketReading:aiResult?.marketReading||'',noScenarioReason:aiResult?.noScenarioReason||'',watchDirectives:aiResult?.watchDirectives||[],risks:aiResult?.risks||[]};
   const higherConflict=Boolean(best&&[analyses.H4,analyses.H1,analyses.M30].some(a=>!['range','indéterminé'].includes(a.structure.bias)&&a.structure.bias!==(best.side==='BUY'?'haussier':'baissier')));
-  latest={collaboration:decision.collaboration,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
+  latest={collaboration:decision.collaboration,providerDiagnostics,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
   return {price:primary.last.close,status:aiError?'partiel':'reçu'};
  }catch(error){latest={message:'Erreur technique pendant l’analyse',tableMessage:'Les données n’ont pas pu être traitées.',signalReason:`WAIT — erreur technique : ${error.message||'erreur inconnue'}.`,decision:'WAIT',probability:null,score:null};return null;}
 }
