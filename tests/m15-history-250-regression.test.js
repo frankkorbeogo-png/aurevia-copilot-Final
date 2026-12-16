@@ -19,4 +19,5 @@ test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien hist
  const source=await read('netlify/functions/ai-collaboration.mjs');
  assert.match(source,/timeframe:"M30"/);assert.match(source,/decisionTimeframe:'M30'/);assert.match(source,/336 chronological M30 OHLC candles/);
  assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
+ assert.doesNotMatch(source,/tf==='M15'\?250:30/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
 });
