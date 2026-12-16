@@ -73,7 +73,14 @@ test('la surveillance ne peut être créée sans une confrontation correspondant
  assert.match(api,/SCENARIO_CONFRONTATION_REQUIRED/);
  const confrontation=readFileSync(new URL('../netlify/functions/ai-confrontation.mjs',import.meta.url),'utf8');
  assert.match(confrontation,/signScenarioConfrontationProof/);
+ assert.match(confrontation,/verifyScenarioAnalysisAttestation/);
+ assert.match(confrontation,/analysisAttestation/);
+ assert.match(confrontation,/analysisNonce:attestation\.payload\.nonce/);
+ assert.match(confrontation,/candidate\.entryZoneLow/);
  assert.match(confrontation,/confrontationProof/);
+ assert.match(api,/aurevia_consume_scenario_confrontation_proof/);
+ assert.match(api,/SCENARIO_CONFRONTATION_PROOF_REPLAYED/);
+ assert.match(app,/analysisAttestation:state\.analysisAttestation/);
 });
 
 test('la confirmation d’un scénario exige un prix récent et un marché ouvert',()=>{
