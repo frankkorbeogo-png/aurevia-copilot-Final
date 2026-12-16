@@ -69,7 +69,14 @@ async function fetchFrame(symbol,interval,outputsize=250){
  const minutes=({'15min':15,'30min':30,'1h':60,'4h':240})[interval];
  const closed=selectClosedMarketCandles(data.candles,data.timezone||'UTC',minutes,Date.now());
  if(!closed.ok)throw new Error(closed.reason);
- return {...data,candles:closed.candles,excludedUnclosedCandles:closed.excludedUnclosed};
+ // Le moteur IA exige exactement 250 bougies M15 clôturées. Le fournisseur peut
+ // renvoyer 251 bougies déjà clôturées : conserver les 250 plus récentes évite
+ // un rejet intermittent côté serveur. Ne jamais compléter un historique incomplet.
+ if(interval==='15min'&&closed.candles.length<250){
+  throw new Error(`Historique M15 incomplet : ${closed.candles.length}/250 bougies clôturées disponibles.`);
+ }
+ const selectedCandles=interval==='15min'?closed.candles.slice(-250):closed.candles;
+ return {...data,candles:selectedCandles,excludedUnclosedCandles:closed.excludedUnclosed,trimmedExcessCandles:closed.candles.length-selectedCandles.length};
 }
 export async function loadInstrumentAnalysis(symbol){
  const marketStatus=getMarketStatus(symbol);
