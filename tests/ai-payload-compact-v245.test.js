@@ -5,8 +5,10 @@ const read=async p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 test('le moteur exige les quatre historiques et conserve jusqu’à 500 bougies M15',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
  assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);
- assert.match(source,/candleHistoryTarget:500/);
- assert.match(source,/candleHistoryComplete:m15\.length===500/);
+ assert.match(source,/COMMON_M15_WINDOW=480/);
+ assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);
+ assert.match(source,/candleHistoryComplete:m15\.length===COMMON_M15_WINDOW/);
+ assert.match(source,/COMMON_WINDOW_MISMATCH/);
  assert.match(source,/const m15=packed\.M15\.candles/);
 });
 test('les contextes secondaires sont compactés et la sortie est plafonnée',async()=>{
