@@ -17,5 +17,7 @@ test('le serveur exige les quatre historiques séquentiels et plafonne M15 à 50
  assert.match(source,/TIMEFRAME_HISTORY_INVALID/);
  assert.match(source,/TIMEFRAME_HISTORY_STALE/);
  assert.match(source,/decisionTimeframe:'M15'/);
- assert.match(source,/candleHistoryTarget:500/);
+ assert.match(source,/COMMON_M15_WINDOW=480/);
+ assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);
+ assert.match(source,/COMMON_WINDOW_MISMATCH/);
 });
