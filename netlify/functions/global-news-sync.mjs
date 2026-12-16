@@ -142,10 +142,9 @@ async function syncEconomicCalendar(){
  // FRED permits two requests per second. Keep concurrency at two and leave a
  // full second between batches so a scheduled run does not trip the API limit.
  const results=[];
- for(let i=0;i<activeReleases.length;i+=2){
-  const batch=await Promise.all(activeReleases.slice(i,i+2).map(fetchRelease));
-  results.push(...batch);
-  if(i+2<activeReleases.length)await wait(1100);
+ for(let i=0;i<activeReleases.length;i++){
+  results.push(await fetchRelease(activeReleases[i]));
+  if(i+1<activeReleases.length)await wait(650);
  }
  const fredEvents=results.flat(),fomcEvents=buildOfficialFomcEvents(new Date()),events=[...fredEvents,...fomcEvents];
  if(events.length)await rest('economic_release_events?on_conflict=external_id',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:events.map(x=>({...x,is_active:true}))});
