@@ -1,6 +1,7 @@
 import {verifyBearerUser,assertActiveSession} from './_session-auth.mjs';
 import {getMarketInstrument} from '../../market-catalog.js';
 import {getMarketStatus} from '../../market-hours.js';
+import {verifyScenarioConfrontationProof} from './_scenario-confrontation-proof.mjs';
 const json=(statusCode,body)=>({statusCode,headers:{'content-type':'application/json','cache-control':'no-store'},body:JSON.stringify(body)});
 const base=()=>process.env.SUPABASE_URL, key=()=>process.env.SUPABASE_SERVICE_ROLE_KEY;
 async function rest(path,{method='GET',body,prefer}={}){const r=await fetch(`${base()}/rest/v1/${path}`,{method,headers:{apikey:key(),authorization:`Bearer ${key()}`,'content-type':'application/json',...(prefer?{prefer}:{})},...(body?{body:JSON.stringify(body)}:{})});const t=await r.text();if(!r.ok)throw new Error(`Base de données (${r.status}) : ${t.slice(0,240)}`);return t?JSON.parse(t):null;}
@@ -55,7 +56,7 @@ export async function handler(event){
    return json(200,{scenario:rows[0],message:'Surveillance arrêtée. Aucune position ouverte n’a été modifiée.'});
   }
   if(action==='save'){
-   const {instrument,direction,entry_low,entry_high,entry,stop_loss,take_profits,summary,source='ai',order_type=null,trigger_price=null,limit_price=null,scenario_score=null,scenario_score_components=[],estimated_win_rate=null,probability_status='NOT_PROVIDED',probability_rationale='',confirmation_score=null,reasoning='',registration_channel='telegram'}=body;
+   const {instrument,direction,entry_low,entry_high,entry,stop_loss,take_profits,summary,source='ai',order_type=null,trigger_price=null,limit_price=null,scenario_score=null,scenario_score_components=[],estimated_win_rate=null,probability_status='NOT_PROVIDED',probability_rationale='',confirmation_score=null,reasoning='',registration_channel='telegram',confrontation_proof=null}=body;
    const marketInstrument=getMarketInstrument(instrument);
    if(!marketInstrument)return json(400,{error:'Instrument non pris en charge : choisissez un marché disponible dans AUREVIA.'});
    const instrumentLabel=marketInstrument.label;
@@ -77,6 +78,15 @@ export async function handler(event){
     return json(400,{error:'Le prix d’entrée doit correspondre au niveau d’ordre et rester dans la zone proposée.'});
    const invalidLevels=Number(entry_low)>Number(entry_high)||(direction==='BUY'&&(Number(stop_loss)>=orderEntry||take_profits.some(v=>Number(v)<=orderEntry)))||(direction==='SELL'&&(Number(stop_loss)<=orderEntry||take_profits.some(v=>Number(v)>=orderEntry)));
    if(invalidLevels)return json(400,{error:'Les niveaux SL/TP doivent être cohérents avec le prix effectif de l’ordre.'});
+   const proof=verifyScenarioConfrontationProof(confrontation_proof,{userId:user,instrument,direction,zoneLow:entry_low,zoneHigh:entry_high});
+   if(!proof.ok)return json(403,{error:'Confrontation serveur absente, invalide ou expirée. Relancez la confrontation avant d’enregistrer le scénario.',code:'SCENARIO_CONFRONTATION_REQUIRED'});
+   const proofCandidate=proof.payload.candidate;
+   const expectedEntry=proofCandidate.entry>=proof.payload.zoneLow&&proofCandidate.entry<=proof.payload.zoneHigh?proofCandidate.entry:(proof.payload.zoneLow+proof.payload.zoneHigh)/2;
+   const samePrice=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.abs(Number(a)-Number(b))<=Math.max(1e-8,Math.abs(Number(b))*1e-8);
+   const savedTargets=take_profits.map(Number),proofTargets=proofCandidate.takeProfits.slice(0,3);
+   if(!samePrice(entry,expectedEntry)||!samePrice(stop_loss,proofCandidate.stopLoss)||savedTargets.length!==Math.min(proofTargets.length,3)||savedTargets.some((value,index)=>!samePrice(value,proofTargets[index]))||String(order_type||'')!==String(proofCandidate.pendingOrderType||'')||!samePrice(trigger_price??0,proofCandidate.triggerPrice??0)||!samePrice(limit_price??0,proofCandidate.limitPrice??0)){
+    return json(403,{error:'Les niveaux du scénario ne correspondent plus à ceux de la confrontation signée. Relancez l’analyse et la confrontation.',code:'SCENARIO_CONFRONTATION_MISMATCH'});
+   }
    const row={user_id:user,instrument:instrumentLabel,direction,entry_low:Number(entry_low),entry_high:Number(entry_high),entry:Number(entry),stop_loss:Number(stop_loss),take_profits:take_profits.map(Number),summary:summary.trim(),source,order_type:normalizedOrder,trigger_price:trigger_price===null?null:Number(trigger_price),limit_price:limit_price===null?null:Number(limit_price),scenario_score:scenario_score===null?null:Number(scenario_score),scenario_score_components,estimated_win_rate:estimated_win_rate===null?null:Number(estimated_win_rate),probability_status:String(probability_status).slice(0,40),probability_rationale:String(probability_rationale||'').slice(0,1200),confirmation_score:confirmation_score===null?null:Number(confirmation_score),reasoning:String(reasoning||'').slice(0,5000),status:'monitoring',zone_notified:false,entry_notified:false};
    const saved=await rest('aurevia_analysis_scenarios',{method:'POST',body:row,prefer:'return=representation'});
    const scenario=saved?.[0];if(!scenario)return json(500,{error:'Scénario non enregistré.'});
