@@ -5,21 +5,21 @@ import { compactRoleMessages, parseJson } from '../netlify/functions/ai-collabor
 function candles(count=250){
  const start=Date.parse('2026-11-18T00:00:00Z');
  return Array.from({length:count},(_,i)=>({
-  t:new Date(start+i*30*60_000).toISOString(),
+  t:new Date(start+i*15*60_000).toISOString(),
   o:3700+i*0.1,h:3702+i*0.1,l:3698+i*0.1,c:3701+i*0.1,
   v:123456,providerMetadata:'x'.repeat(200)
  }));
 }
 function payload(){
  return {
-  instrument:'XAU/USD',decisionTimeframe:'M30',candles:candles(),
+  instrument:'XAU/USD',decisionTimeframe:'M15',candles:candles(),
   indicators:{ema20:3700,ema50:3690,rsi14:54,macd:{value:1,signal:0.5},unused:'x'.repeat(5000)},
   structure:{bias:'BEARISH',breaks:Array.from({length:100},(_,i)=>({label:'BOS',price:i,description:'x'.repeat(300)}))},
   patterns:Array.from({length:30},(_,i)=>({name:'pattern-'+i,description:'x'.repeat(200)})),
   volumeProfile:{poc:3700,levels:Array.from({length:100},(_,i)=>({price:i,volume:999}))},
   fibonacci:{levels:Array.from({length:100},(_,i)=>i)},
   price:3701,previousClose:3702,
-  context:{timeframes:{H4:{bias:'BEARISH',supports:[1,2,3,4,5,6]},H1:{bias:'BEARISH'},M15:{bias:'NEUTRAL'}},macro:{notice:'x'.repeat(3000),dxy:{price:100,asOf:'2026-11-18',usableForDirectionalBias:true}}}
+  context:{timeframes:{H4:{bias:'BEARISH',supports:[1,2,3,4,5,6]},H1:{bias:'BEARISH'},M30:{bias:'NEUTRAL'}},macro:{notice:'x'.repeat(3000),dxy:{price:100,asOf:'2026-11-18',usableForDirectionalBias:true}}}
  };
 }
 test('Groq compact retry keeps exactly 250 chronological OHLC candles and bounds metadata',()=>{
@@ -30,8 +30,8 @@ test('Groq compact retry keeps exactly 250 chronological OHLC candles and bounds
  assert.equal(out.candles.length,250);
  assert.equal(out.candles[0].length,5);
  assert.equal(out.candles[0][0],Math.floor(Date.parse(input.candles[0].t)/1000));
- assert.equal(out.candles[1][0],1800);
- assert.equal(out.candles[249][0],1800);
+ assert.equal(out.candles[1][0],900);
+ assert.equal(out.candles[249][0],900);
  assert.equal(out.candles[0][1],input.candles[0].o);
  assert.equal(out.candles[249][4],input.candles[249].c);
  assert.equal('providerMetadata' in out.candles[0],false);
@@ -56,9 +56,9 @@ test('OpenRouter critic payload is bounded and preserves decision levels',()=>{
  assert.equal(out.groqAnalysis.sell.stopLoss,3710);
  assert.ok(result[0].content.length<12000);
 });
-test('M30 invalid candle count is rejected rather than silently shortened',()=>{
+test('M15 invalid candle count is rejected rather than silently shortened',()=>{
  const p=payload();p.candles=p.candles.slice(-249);
- assert.throws(()=>compactRoleMessages([{role:'user',content:JSON.stringify(p)}],'groq',true),{code:'M30_HISTORY_INCOMPLETE'});
+ assert.throws(()=>compactRoleMessages([{role:'user',content:JSON.stringify(p)}],'groq',true),{code:'M15_HISTORY_INCOMPLETE'});
 });
 
 test('Initial Groq request retains full OHLC object schema and all 250 candles',()=>{
