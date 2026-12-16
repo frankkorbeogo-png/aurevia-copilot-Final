@@ -84,24 +84,29 @@ export function compactRoleMessages(messages,role,aggressive=false){
   let data;try{data=JSON.parse(String(message.content||''));}catch{return {...message,content:String(message.content||'').slice(0,aggressive?2500:6000)};}
   if(role==='openrouter'&&data.marketSummary){
    data=compactCriticPayload(data,aggressive);
-  }else if(Array.isArray(data.candles)){
-   // La requête initiale Cloudflare garde le schéma OHLC objet. Seul le retry Groq utilise les tuples.
+  }else if(Array.isArray(data.candles)||(role==='groq'&&Array.isArray(data.history?.candles))){
+   // Groq est l'analyste M30 : compacter l'historique imbriqué réellement transmis par le pipeline séquentiel.
    if(role==='groq'&&aggressive){
-    data.candles=compactCandleHistory(data.candles,{precision:7,withTimestamps:true});
-    const original=data;
-    data={
-     instrument:original.instrument,decisionTimeframe:'M30',
+    const nested=Boolean(data.history&&Array.isArray(data.history.candles));
+    const original=nested?data.history:data;
+    if(original.candles.length>336)throw Object.assign(new Error('Historique M30 supérieur à 336 bougies.'),{code:'FRAME_HISTORY_INCOMPLETE'});
+    const candles=compactCandleHistory(original.candles,{precision:7,withTimestamps:true});
+    const compactHistory={
+     timeframe:'M30',candleCount:candles.length,
      candleEncoding:'Up to 336 chronological M30 OHLC candles. Row 1: [epoch seconds, open, high, low, close]. Following rows: [delta seconds from prior candle, open, high, low, close].',
-     candles:original.candles,
+     candles,
      indicators:boundedValue(original.indicators,{maxDepth:3,arrayLimit:4,stringLimit:160}),
      structure:boundedValue(original.structure,{maxDepth:3,arrayLimit:4,stringLimit:160}),
      patterns:Array.isArray(original.patterns)?original.patterns.slice(-5):[],
      volumeProfile:boundedValue(original.volumeProfile,{maxDepth:2,arrayLimit:3,stringLimit:120}),
      fibonacci:boundedValue(original.fibonacci,{maxDepth:2,arrayLimit:3,stringLimit:120}),
-     price:original.price,previousClose:original.previousClose,
-     context:{timeframes:boundedValue(original.context?.timeframes,{maxDepth:3,arrayLimit:3,stringLimit:140}),
-      macro:original.context?.macro?{dxy:boundedValue(original.context.macro.dxy,{maxDepth:1,arrayLimit:2,stringLimit:120}),notice:String(original.context.macro.notice||'').slice(0,120)}:null}
+     lastClose:original.lastClose??null,periodStart:original.periodStart??null,periodEnd:original.periodEnd??null
     };
+    if(nested){
+     data={instrument:data.instrument,timeframe:'M30',history:compactHistory,previousReports:boundedValue(data.previousReports,{maxDepth:4,arrayLimit:5,stringLimit:180}),macro:boundedValue(data.macro,{maxDepth:3,arrayLimit:4,stringLimit:140})};
+    }else{
+     data={instrument:data.instrument,decisionTimeframe:'M30',...compactHistory,context:boundedValue(data.context,{maxDepth:3,arrayLimit:4,stringLimit:140})};
+    }
    }else{
     if(Array.isArray(data.patterns))data.patterns=data.patterns.slice(-5);
     data.indicators=boundedValue(data.indicators,{maxDepth:3,arrayLimit:5,stringLimit:220});
