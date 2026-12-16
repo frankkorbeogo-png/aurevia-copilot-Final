@@ -7,9 +7,10 @@ const names=(await readdir(migrationDir)).filter(x=>x.endsWith('.sql')).sort();
 const versions=names.map(x=>x.slice(0,14));
 const applied=['20261117141437','20261117141448','20261117141451','20261117141454','20261117141457','20261117141503','20261117141507','20261117141509','20261117141512','20261117141515','20261117141520','20261117141523','20261117141525','20261117141527','20261117141530','20261117141536','20261117141538','20261117141541','20261117141544','20261117141549'];
 
-test('le dossier de production contient les 84 migrations effectivement enregistrées',()=>{
- assert.equal(names.length,84);
- assert.equal(new Set(versions).size,84);
+test('le dossier de production contient 85 fichiers de migration uniques, dont 84 déjà enregistrés',()=>{
+ assert.equal(names.length,85);
+ assert.equal(new Set(versions).size,85);
+ assert.ok(names.some(x=>x.startsWith('20261216190000_aurevia_single_use_server_attested_scenario_proofs')));
  assert.ok(names.some(x=>x.startsWith('20261110073307_create_aurevia_core_tables')));
  assert.ok(names.some(x=>x.startsWith('20261116160908_aurevia_manual_journal_cloud_sync')));
  assert.ok(names.some(x=>x.startsWith('20261117074953_aurevia_privacy_policy_acceptances')));
