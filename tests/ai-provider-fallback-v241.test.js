@@ -109,3 +109,16 @@ test('SambaNova est retiré du routage et le budget est recalé sur trois fourni
   assert.doesNotMatch(source, /SAMBANOVA_API_KEY|api\\.sambanova\\.ai|name: 'SambaNova'/);
   assert.match(source, /TOTAL_BUDGET_MS = 28000/);
 });
+
+
+test('la confrontation indépendante exclut OpenRouter et Cloudflare, déjà utilisés dans la chaîne initiale', async (t) => {
+  const keys = ['GEMINI_API_KEY','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GROQ_API_KEY','ZAI_API_KEY','OPENROUTER_API_KEY'];
+  const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  for (const k of keys) process.env[k] = 'test-'+k;
+  const originalFetch = globalThis.fetch; const hosts=[];
+  globalThis.fetch = async url => { hosts.push(new URL(url).hostname); return new Response(JSON.stringify({choices:[{message:{content:'{"verdict":"PARTIEL"}'}}]}),{status:200}); };
+  t.after(() => { globalThis.fetch=originalFetch; for (const k of keys) previous[k]===undefined?delete process.env[k]:process.env[k]=previous[k]; });
+  const result=await runAureviaAI({messages:[{role:'system',content:'sys'},{role:'user',content:'{}'}],providerIds:['groq','zai','gemini']});
+  assert.equal(result.provider,'Groq');
+  assert.deepEqual(hosts,['api.groq.com']);
+});

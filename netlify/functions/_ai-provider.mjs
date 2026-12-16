@@ -147,8 +147,10 @@ function logAttempt(attempt) {
   console.warn('[AUREVIA AI provider attempt]', JSON.stringify(attempt));
 }
 
-export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 2600 }) {
-  const providers = configuredAIProviders();
+export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 2600, providerIds = null }) {
+  const configured = configuredAIProviders();
+  const allowed = Array.isArray(providerIds) && providerIds.length ? new Set(providerIds.map(String)) : null;
+  const providers = allowed ? [...allowed].map(id => configured.find(provider => provider.id === id)).filter(Boolean) : configured;
   const attempts = [];
   const startedAt = Date.now();
 

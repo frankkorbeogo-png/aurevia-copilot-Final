@@ -183,8 +183,8 @@ export async function runAureviaCollaboration({messages}){
  const counts={H4:42,H1:168,M30:336,M15:500};
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
-  if(!Array.isArray(candles)||candles.length<30||candles.length>counts[tf])
-   throw Object.assign(new Error(tf+' : historique OHLC absent ou hors limite.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:counts[tf]});
+  if(!Array.isArray(candles)||candles.length<(tf==='M15'?250:30)||candles.length>counts[tf])
+   throw Object.assign(new Error(tf+' : historique OHLC absent ou hors limite.'),{code:tf==='M15'?'M15_HISTORY_BELOW_MINIMUM':'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:tf==='M15'?250:30,maximum:counts[tf]});
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();

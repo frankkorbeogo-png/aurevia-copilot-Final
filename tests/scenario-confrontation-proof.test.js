@@ -45,3 +45,11 @@ test('la migration protège le registre de nonce et rend la consommation atomiqu
  assert.match(confrontation,/await consumeAnalysisAttestation/);
 
 });
+
+
+test('la preuve est signée avant consommation de l’attestation afin de ne pas brûler un nonce si la signature échoue',async()=>{
+ const confrontation=await readFile(new URL('../netlify/functions/ai-confrontation.mjs',import.meta.url),'utf8');
+ assert.ok(confrontation.indexOf('const signedProof=signScenarioConfrontationProof')<confrontation.indexOf('await consumeAnalysisAttestation'));
+ assert.match(confrontation,/providerIds:\['groq','zai','gemini'\]/);
+ assert.match(confrontation,/independentProvider:result\.provider/);
+});

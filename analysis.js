@@ -90,6 +90,7 @@ async function runInstrumentAnalysis(symbol){
   // Les quatre unités sont coupées au timestamp de la première de ces bougies.
   const COMMON_M15_WINDOW=500;
   const m15=frames.M15.candles.slice(-COMMON_M15_WINDOW);
+  if(m15.length<250)throw new Error(`Historique M15 insuffisant : ${m15.length}/250 bougies clôturées minimum. L’analyse est suspendue.`);
   frames.M15.candles=m15;
   const startStamp=parseProviderTime(m15[0]?.time,frames.M15.timezone||'UTC');
   const endStamp=parseProviderTime(m15.at(-1)?.time,frames.M15.timezone||'UTC');

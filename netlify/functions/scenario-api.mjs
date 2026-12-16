@@ -87,11 +87,17 @@ export async function handler(event){
    if(!samePrice(entry,expectedEntry)||!samePrice(stop_loss,proofCandidate.stopLoss)||savedTargets.length!==Math.min(proofTargets.length,3)||savedTargets.some((value,index)=>!samePrice(value,proofTargets[index]))||String(order_type||'')!==String(proofCandidate.pendingOrderType||'')||!samePrice(trigger_price??0,proofCandidate.triggerPrice??0)||!samePrice(limit_price??0,proofCandidate.limitPrice??0)){
     return json(403,{error:'Les niveaux du scénario ne correspondent plus à ceux de la confrontation signée. Relancez l’analyse et la confrontation.',code:'SCENARIO_CONFRONTATION_MISMATCH'});
    }
-   const consumed=await rest('rpc/aurevia_consume_scenario_confrontation_proof',{method:'POST',body:{p_nonce:proof.payload.nonce,p_user_id:user,p_expires_at:new Date(proof.payload.expiresAt).toISOString()}});
-   if(consumed!==true)return json(409,{error:'Cette preuve de confrontation a déjà été utilisée ou a expiré. Relancez la confrontation.',code:'SCENARIO_CONFRONTATION_PROOF_REPLAYED'});
    const row={user_id:user,instrument:instrumentLabel,direction,entry_low:Number(entry_low),entry_high:Number(entry_high),entry:Number(entry),stop_loss:Number(stop_loss),take_profits:take_profits.map(Number),summary:summary.trim(),source,order_type:normalizedOrder,trigger_price:trigger_price===null?null:Number(trigger_price),limit_price:limit_price===null?null:Number(limit_price),scenario_score:scenario_score===null?null:Number(scenario_score),scenario_score_components,estimated_win_rate:estimated_win_rate===null?null:Number(estimated_win_rate),probability_status:String(probability_status).slice(0,40),probability_rationale:String(probability_rationale||'').slice(0,1200),confirmation_score:confirmation_score===null?null:Number(confirmation_score),reasoning:String(reasoning||'').slice(0,5000),status:'monitoring',zone_notified:false,entry_notified:false};
    const saved=await rest('aurevia_analysis_scenarios',{method:'POST',body:row,prefer:'return=representation'});
    const scenario=saved?.[0];if(!scenario)return json(500,{error:'Scénario non enregistré.'});
+   let consumed=false;
+   try{consumed=await rest('rpc/aurevia_consume_scenario_confrontation_proof',{method:'POST',body:{p_nonce:proof.payload.nonce,p_user_id:user,p_expires_at:new Date(proof.payload.expiresAt).toISOString()}})===true;}
+   catch(error){console.error('[AUREVIA scenario-api] consommation de preuve échouée après insertion',error.message);}
+   if(!consumed){
+    try{await rest(`aurevia_analysis_scenarios?id=eq.${encodeURIComponent(scenario.id)}&user_id=eq.${user}`,{method:'DELETE',prefer:'return=minimal'});}
+    catch(cleanupError){console.error('[AUREVIA scenario-api] échec du rollback du scénario',cleanupError.message);return json(500,{error:'La preuve n’a pas pu être consommée et le nettoyage doit être vérifié. Ne relancez pas immédiatement l’enregistrement.',code:'SCENARIO_PROOF_ROLLBACK_REQUIRED'});}
+    return json(409,{error:'Cette preuve de confrontation a déjà été utilisée ou a expiré. Le scénario provisoire a été annulé. Relancez la confrontation.',code:'SCENARIO_CONFRONTATION_PROOF_REPLAYED'});
+   }
    const con=registration_channel==='telegram'?await rest(`telegram_connections?select=chat_id,notify_validated_signals&user_id=eq.${user}`):[];
    const c=con?.[0];let telegram={sent:false,reason:'not_connected'};
    if(c?.chat_id&&c.notify_validated_signals&&process.env.TELEGRAM_BOT_TOKEN){
