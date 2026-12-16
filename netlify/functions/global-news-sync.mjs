@@ -139,8 +139,8 @@ async function syncEconomicCalendar(){
    return {external_id:'FRED-'+release.id+'-'+date,release_id:release.id,event_name:release.name,release_date:date,scheduled_at:scheduledAt,source_timezone:'America/New_York',currency:'USD',impact:'high',source_url:release.url,source_provider:'FRED release calendar',time_basis:'standard_release_time'};
   }).filter(Boolean);
  };
- // FRED permits two requests per second. Keep concurrency at two and leave a
- // full second between batches so a scheduled run does not trip the API limit.
+ // FRED permits two requests per second. Space individual calls by 650 ms
+ // to avoid bursts while keeping the scheduled run within its time budget.
  const results=[];
  for(let i=0;i<activeReleases.length;i++){
   results.push(await fetchRelease(activeReleases[i]));
