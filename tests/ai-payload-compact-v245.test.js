@@ -1,26 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-
-const source = await readFile(new URL('../netlify/functions/ai-analysis.mjs', import.meta.url), 'utf8');
-
-test('le moteur IA exige et conserve les 250 bougies M15 clôturées', () => {
-  assert.match(source, /m15\.candles\.length!==250/);
-  assert.match(source, /const candles=primary\.candles\.map\(c=>/);
-  assert.doesNotMatch(source, /m15\.candles\.slice\(-40\)/);
-  assert.match(source, /candleHistoryTarget:250/);
+import {readFile} from 'node:fs/promises';
+const read=async p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+test('le moteur exige les quatre historiques et conserve jusqu’à 500 bougies M15',async()=>{
+ const source=await read('netlify/functions/ai-analysis.mjs');
+ assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);
+ assert.match(source,/candleHistoryTarget:500/);
+ assert.match(source,/candleHistoryComplete:m15\.length===500/);
+ assert.match(source,/const m15=packed\.M15\.candles/);
 });
-
-test('les contextes secondaires sont compactés et la sortie est plafonnée', async () => {
-  assert.match(source, /function compactAIContext/);
-  assert.match(source, /compactAIContext\(primary\.indicators/);
-  assert.ok(source.includes('compactMacroContext(context.macro'));
-  const collaboration = await readFile(new URL('../netlify/functions/ai-collaboration.mjs', import.meta.url), 'utf8');
-  assert.match(collaboration, /body\.max_tokens=aggressive\?1200:1600/);
+test('les contextes secondaires sont compactés et la sortie est plafonnée',async()=>{
+ const source=await read('netlify/functions/ai-analysis.mjs');
+ assert.match(source,/function compactAIContext/);
+ assert.match(source,/compactAIContext\(f\.indicators/);
+ assert.match(source,/compactMacroContext\(context\.macro/);
+ const collaboration=await read('netlify/functions/ai-collaboration.mjs');
+ assert.match(collaboration,/body\.max_tokens=aggressive\?1200:1600/);
 });
-
-test('le client charge 251 bougies pour conserver 250 clôturées et transmet exactement 250 au serveur', async () => {
-  const client = await readFile(new URL('../analysis.js', import.meta.url), 'utf8');
-  assert.match(client, /fetchFrame\(pair,FRAMES\.M15,251\)/);
-  assert.match(client, /m15\.candles\.slice\(-250\)/);
+test('le client charge les fenêtres définies pour les quatre analystes',async()=>{
+ const client=await read('analysis.js');
+ assert.match(client,/H4:\{interval:'4h',count:42\}/);
+ assert.match(client,/H1:\{interval:'1h',count:168\}/);
+ assert.match(client,/M30:\{interval:'30min',count:336\}/);
+ assert.match(client,/M15:\{interval:'15min',count:500\}/);
+ assert.match(client,/requestAureviaAnalysis\(symbol,aiFrames/);
 });
