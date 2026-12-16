@@ -9,7 +9,7 @@ test('le client charge 42 H4, 168 H1, 336 M30 et jusqu’à 500 M15',async()=>{
  assert.match(source,/const COMMON_M15_WINDOW=500/);assert.match(source,/const m15=frames\.M15\.candles/);
  assert.doesNotMatch(source,/m15\.length<250/);
 });
-test('le serveur applique les mêmes plafonds et prend M15 comme unité de décision finale',async()=>{
+test('le serveur accepte au moins 30 bougies par unité, plafonne M15 à 500 et décide sur M15',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
  assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);assert.match(source,/decisionTimeframe:'M15'/);
  assert.match(source,/frames\.M15\.candles\.length<250/);assert.match(source,/M15_HISTORY_BELOW_MINIMUM/);
