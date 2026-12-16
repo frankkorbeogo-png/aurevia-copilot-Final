@@ -9,7 +9,7 @@ export function parseJson(s){
  if(a<0||b<a)throw new Error('Réponse JSON inexploitable.');
  return JSON.parse(raw.slice(a,b+1));
 }
-const CANDLE_HISTORY_SIZE=250;
+const CANDLE_HISTORY_SIZE=500;
 const PRIORITY_FIELDS=['trend','bias','direction','ema20','ema50','ema100','ema200','rsi','rsi14','macd','bollinger','atr','adx','bos','choch','breaks','sweeps','supports','resistances','orderBlocks','order_blocks','fvgs','liquidity','poc','vah','val','hvn','lvn','lastCandleTime','available','freshness','asOf','usableForDirectionalBias'];
 function boundedValue(value,{depth=0,maxDepth=2,arrayLimit=5,stringLimit=420}={}){
  if(value==null||typeof value==='boolean')return value;
@@ -24,7 +24,7 @@ function boundedValue(value,{depth=0,maxDepth=2,arrayLimit=5,stringLimit=420}={}
  return undefined;
 }
 function compactCandleHistory(candles,{precision=7,withTimestamps=true}={}){
- if(!Array.isArray(candles)||candles.length!==CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique M15 incomplet : 250 bougies sont obligatoires.'),{code:'M15_HISTORY_INCOMPLETE'});
+ if(!Array.isArray(candles)||candles.length<30||candles.length>CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique M15 invalide : entre 30 et 500 bougies sont autorisées.'),{code:'M15_HISTORY_INCOMPLETE'});
  const rows=[];let previousTime=null;
  for(const candle of candles){
   const tRaw=Array.isArray(candle)?candle[0]:candle?.t;
@@ -124,7 +124,7 @@ function safeProviderError(status,payload){
 }
 async function ask(p,messages,timeout=18000,options={}){
  const aggressive=options.aggressive===true;
- const selected=compactRoleMessages(messages,p.id,aggressive);
+ const selected=options.preserveSystem===true?messages:compactRoleMessages(messages,p.id,aggressive);
  const body={model:p.model,messages:selected,temperature:0.2,stream:false};
  if(p.id==='groq'){
   body.max_completion_tokens=aggressive?2200:1800;
@@ -170,72 +170,73 @@ const dir=x=>['BUY','SELL','WAIT'].includes(String(x?.decision||'').toUpperCase(
 const arr=x=>Array.isArray(x)?x.slice(0,10).map(v=>clean(v,240)).filter(Boolean):[];
 export async function runAureviaCollaboration({messages}){
  const ps=Object.fromEntries(configuredAIProviders().map(p=>[p.id,p]));
- const groq=ps.groq,openrouter=ps.openrouter,cloudflare=ps.cloudflare,gemini=ps.gemini,zai=ps.zai;
- if(!cloudflare)throw Object.assign(new Error('Cloudflare est indispensable comme contrôleur indépendant et solution de secours, mais n’est pas configuré.'),{code:'CLOUDFLARE_NOT_CONFIGURED'});
+ const order=[['H4','gemini'],['H1','zai'],['M30','groq'],['M15','openrouter']];
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
- const candleCountM15=Array.isArray(market.candles)?market.candles.length:0;
- const info={instrument:market.instrument||null,candleCountM15};
- if(candleCountM15!==250)throw Object.assign(new Error('Le pipeline IA exige exactement 250 bougies M15.'),{code:'M15_HISTORY_INCOMPLETE',receivedCandleCountM15:candleCountM15,requiredCandleCountM15:250});
- const results={groq:null,openrouter:null,cloudflare:null,gemini:null,zai:null};
- const runTimed=async(provider,role,call)=>{
-  const started=Date.now();
-  try{const result=await call();return {ok:true,provider:provider.name,model:provider.model,role,inputCandleCountM15:candleCountM15,latencyMs:Date.now()-started,...result};}
-  catch(e){return {ok:false,provider:provider.name,model:provider.model,role,error:clean(e?.message||'Erreur fournisseur',180),code:e?.code||null,networkDiagnostics:e?.networkDiagnostics||null,diagnostics:e?.diagnostics||null,latencyMs:Date.now()-started,inputCandleCountM15:candleCountM15};}
+ const frames=market.frames||{};
+ const counts={H4:42,H1:168,M30:336,M15:500};
+ for(const [tf] of order){
+  const candles=frames[tf]?.candles;
+  if(!Array.isArray(candles)||candles.length<30||candles.length>counts[tf])
+   throw Object.assign(new Error(tf+' : historique OHLC absent ou hors limite.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:counts[tf]});
+ }
+ const reports={}; const providerStatus={};
+ const compactFrame=(tf)=>{
+  const f=frames[tf]||{};
+  return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
+   candles:compactCandleHistory(f.candles,{precision:7,withTimestamps:true}),
+   indicators:boundedValue(f.indicators,{maxDepth:4,arrayLimit:8,stringLimit:260}),
+   structure:boundedValue(f.structure,{maxDepth:4,arrayLimit:8,stringLimit:260}),
+   patterns:boundedValue(f.patterns,{maxDepth:3,arrayLimit:8,stringLimit:200}),
+   fibonacci:boundedValue(f.fibonacci,{maxDepth:3,arrayLimit:6,stringLimit:180}),
+   volumeProfile:boundedValue(f.volumeProfile,{maxDepth:3,arrayLimit:6,stringLimit:180}),
+   lastClose:f.candles.at(-1)?.close??null};
  };
- // Deux lectures indépendantes sur le même historique : elles s'exécutent en parallèle.
- const analysisStarted=Date.now();
- const PRIMARY_TIMEOUT_MS=8500,CLOUDFLARE_TIMEOUT_MS=11500,CRITIC_TIMEOUT_MS=7000,RETRY_TIMEOUT_MS=5500,MAX_ANALYSIS_BUDGET_MS=25000;
- const openrouterPromise=openrouter?runTimed(openrouter,'ANALYSTE_CONTREDICTEUR_INDEPENDANT',async()=>{
-  const independentMessages=[
-   {role:'system',content:base+' Tu es le troisième analyste indépendant AUREVIA. Analyse directement les 250 bougies M15 et les contextes fournis, sans attendre ni copier les autres IA. Cherche aussi activement les raisons de contredire un BUY/SELL fragile. Donne ton propre biais, ta lecture structurelle, les zones, invalidations, risques et scénarios. JSON: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",alternativeDecision:"BUY|SELL|WAIT",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],reasoning,marketReadingScore,buyConfirmationScore,sellConfirmationScore,alternativeScenario:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'},
-   ...messages.filter(m=>m.role!=='system')
-  ];
-  return await ask(openrouter,independentMessages,11000);
- }):Promise.resolve({ok:false,provider:'OpenRouter',role:'ANALYSTE_CONTREDICTEUR_INDEPENDANT',error:'Non configuré',inputCandleCountM15:candleCountM15});
- const independentRun=(provider,role)=>provider?runTimed(provider,role,async()=>{
-  const independentMessages=[
-   {role:'system',content:base+' Tu réalises une analyse entièrement indépendante. Étudie les données fournies, identifie les risques, les invalidations et les scénarios possibles. Ne prétends pas avoir consulté les autres IA. JSON: {decision:"BUY|SELL|WAIT",verdict:"CONFIRME|NUANCE|CONTESTE",summary,marketReading,agreements:[],disagreements:[],criticalBlockers:[],risks:[],marketReadingScore,buyConfirmationScore,sellConfirmationScore,buy:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason},sell:null|{direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],reason}}.'},
-   ...messages.filter(m=>m.role!=='system')
-  ];
-  return await ask(provider,independentMessages,11000);
- }):Promise.resolve({ok:false,provider:role==='ANALYSTE_INDEPENDANT_GEMINI'?'Gemini':'Z.AI',role,error:'Non configuré',inputCandleCountM15:candleCountM15});
- const geminiPromise=independentRun(gemini,'ANALYSTE_INDEPENDANT_GEMINI');
- const zaiPromise=independentRun(zai,'ANALYSTE_INDEPENDANT_ZAI');
- const [groqResult,cloudflareResult,openrouterResult,geminiResult,zaiResult]=await Promise.all([
-  groq?runTimed(groq,'ANALYSTE_PRINCIPAL',async()=>{try{return await ask(groq,messages,11000);}catch(e){if(e?.providerStatus!==413&&e?.code!=='OUTPUT_TRUNCATED')return Promise.reject(e);return await ask(groq,messages,6500,{aggressive:true});}}):
-   Promise.resolve({ok:false,provider:'Groq',role:'ANALYSTE_PRINCIPAL',error:'Non configuré',inputCandleCountM15:candleCountM15}),
-  runTimed(cloudflare,'CONTROLE_INDEPENDANT',async()=>{
-   const auditMessages=[
-    {role:'system',content:base+' Tu es le contrôleur indépendant AUREVIA. Effectue ta propre lecture des 250 bougies M15 et des contextes fournis, sans copier une conclusion externe. Identifie biais, structure, zones, invalidations et risques. Tu dois aussi pouvoir servir d’analyste de secours si Groq échoue. JSON: {decision,summary,marketReading,marketReadingScore,marketReadingFactors,buy,sell,riskLevel:"LOW|MODERATE|HIGH|CRITICAL",veto:false,vetoReason,criticalBlockers:[],risks:[],missingData:[],agreements:[],disagreements:[],noScenarioReason,watchDirectives}.'},
-    ...messages.filter(m=>m.role!=='system')
-   ];
-   try{return await ask(cloudflare,auditMessages,12000);}
-   catch(e){if(!['EMPTY_PROVIDER_RESPONSE','INVALID_PROVIDER_JSON','OUTPUT_TRUNCATED'].includes(e?.code)&&e?.providerStatus!==413)throw e;return await ask(cloudflare,auditMessages,6000,{aggressive:true});}
-  }),
-  openrouterPromise,
-  geminiPromise,
-  zaiPromise
- ]);
- results.groq=groqResult;results.cloudflare=cloudflareResult;results.openrouter=openrouterResult;results.gemini=geminiResult;results.zai=zaiResult;
- const groqOk=groqResult.ok,cloudflareOk=cloudflareResult.ok;
- if(!groqOk&&!cloudflareOk)throw Object.assign(new Error('Groq et Cloudflare sont indisponibles : aucune analyse fiable ne peut être produite.'),{code:'AI_PRIMARY_AND_FALLBACK_FAILED',attempts:[groqResult,cloudflareResult,openrouterResult]});
- const lead=groqOk?groqResult:cloudflareResult;
- const leadProvider=groqOk?groq:cloudflare;
- const leadRole=groqOk?'ANALYSTE_PRINCIPAL':'ANALYSTE_SECOURS';
- const audit=cloudflareOk?cloudflareResult:null,critic=results.openrouter?.ok?results.openrouter:null;
- const geminiReview=results.gemini?.ok?results.gemini:null,zaiReview=results.zai?.ok?results.zai:null;
- const reviewers=[critic,geminiReview,zaiReview].filter(Boolean);
- const blockers=[...(audit?.criticalBlockers||[]),...reviewers.flatMap(x=>x?.criticalBlockers||[])].map(x=>clean(x,240)).filter(Boolean);
- let decision=dir(lead),reason='Analyse principale conservée après les contrôles disponibles.';
- if(audit?.veto===true||audit?.riskLevel==='CRITICAL'){decision='WAIT';reason='WAIT : veto du contrôle indépendant Cloudflare — '+clean(audit.vetoReason||'risque critique',220);}
- else if(blockers.length){decision='WAIT';reason='WAIT : points critiques relevés — '+blockers.slice(0,3).join(' · ');}
- else if(reviewers.some(x=>x?.verdict==='CONTESTE'&&['BUY','SELL'].includes(dir(lead))&&dir(x)!==dir(lead))){decision='WAIT';reason='WAIT : au moins une analyse indépendante conteste la direction principale ; validation humaine requise.';}
- const providers={groq:groqResult,openrouter:results.openrouter,cloudflare:cloudflareResult,gemini:geminiResult,zai:zaiResult};
- const allFive=Boolean(groqOk&&results.openrouter?.ok&&cloudflareOk&&geminiResult?.ok&&zaiResult?.ok);
- const fallbackUsed=!allFive;
- const agreements=reviewers.flatMap(x=>x?.agreements||[]).map(x=>clean(x,240)).filter(Boolean).slice(0,15);
- const disagreements=reviewers.flatMap(x=>x?.disagreements||[]).map(x=>clean(x,240)).filter(Boolean).slice(0,15);
- return {data:{...lead,decision,collaboration:{mode:'FIVE_PROVIDER_PARALLEL_INDEPENDENT_REVIEW',...info,providerOrder:['Groq · analyste principal','OpenRouter · contradicteur indépendant','Cloudflare · contrôleur et veto','Gemini · analyste indépendant','Z.AI · analyste indépendant'],primaryProvider:leadProvider.name,primaryRole:leadRole,providers,allFiveResponded:allFive,fallbackUsed,decisionBeforeReview:dir(lead),decisionAfterReview:decision,synthesisReason:reason,agreements,disagreements,criticalBlockers:blockers,independentCloudflareDecision:audit?dir(audit):null,marketReadingScore:clamp(lead.marketReadingScore),marketReadingFactors:arr(lead.marketReadingFactors),buyConfirmationScore:clamp(lead.buy?.confirmationScore),sellConfirmationScore:clamp(lead.sell?.confirmationScore),disclaimer:'Groq, OpenRouter, Cloudflare, Gemini et Z.AI effectuent des analyses indépendantes en parallèle sur les mêmes données. La synthèse confronte les résultats, conserve le veto de Cloudflare et suspend la décision en cas de blocage critique ou de désaccord directionnel. Les scores sont qualitatifs, jamais des probabilités de gain. Toute indisponibilité fournisseur est signalée et dégrade la collaboration.'}},provider:'AUREVIA · 5 IA',model:leadProvider.model,attempts:Object.values(providers).filter(x=>x&&!x.ok)};
+ const promptFor=(tf,prior)=>`AUREVIA COPILOT — analyste séquentiel ${tf}. Tu es chargé uniquement de l'étape ${tf}. Les données OHLC et indicateurs de ${tf} sont prioritaires. Lis les rapports antérieurs comme contexte, sans les recopier aveuglément. Ne prétends pas avoir analysé une unité absente. Fournis une analyse détaillée et structurée : biais/tendance, force, structure BOS/CHoCH, liquidité et sweeps, supports/résistances, EMA/RSI/MACD/Bollinger/ATR si fournis, scénarios haussier et baissier, niveaux, invalidations, risques, accords/désaccords avec les rapports précédents. À H4/H1/M30, ne décide pas seul de l'entrée finale : documente ton rapport. À M15, propose BUY/SELL/WAIT et un scénario avec entrée, SL, TP si défendable. Score 0-100 = qualité de confluence, pas probabilité de gain. Réponds en JSON valide : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}.`;
+ const run=async(tf,id,prior)=>{
+  const p=ps[id];
+  if(!p){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur non configuré'};return null;}
+  const payload={instrument:market.instrument,timeframe:tf,history:compactFrame(tf),previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
+  const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
+  const started=Date.now();
+  try{
+   const result=await ask(p,messagesForAI,4200,{preserveSystem:true});
+   const report={...result,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
+   reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs};return report;
+  }catch(e){
+   providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started};
+   return null;
+  }
+ };
+ const prior=[];
+ for(const [tf,id] of order){
+  const report=await run(tf,id,prior);
+  if(!report){
+   const missing={timeframe:tf,provider:id,error:providerStatus[tf]?.error||'Analyse indisponible'};
+   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
+   return {data:{decision:'WAIT',summary:'Analyse séquentielle incomplète : '+tf+' indisponible.',marketReading:'Aucune conclusion directionnelle finale sans les quatre rapports successifs.',buy:null,sell:null,risks:[missing.error],missingData:[tf],collaboration},provider:'AUREVIA · chaîne séquentielle',attempts:Object.values(providerStatus)};
+  }
+  prior.push({timeframe:tf,provider:report.provider,report});
+ }
+ const cloudflare=ps.cloudflare;
+ if(!cloudflare){
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'cloudflare',error:'Cloudflare non configuré'}};
+  return {data:{decision:'WAIT',summary:'Synthèse finale impossible : Cloudflare non configuré.',buy:null,sell:null,risks:['Contrôle final indisponible'],missingData:['Cloudflare'],collaboration},provider:'AUREVIA · chaîne séquentielle'};
+ }
+ const finalPrompt='Tu es le DERNIER IA d’AUREVIA COPILOT et le synthétiseur final. Tu interviens après Gemini H4, Z.AI H1, Groq M30 et OpenRouter M15. Tu dois lire les quatre rapports complets, les comparer, identifier accords, contradictions, erreurs de raisonnement et niveaux incompatibles, puis produire TOI-MÊME la synthèse finale. Tu n’es pas un simple validateur. Tu as le dernier mot et un veto de sécurité. Si un rapport essentiel est incohérent, incomplet ou contradictoire sans résolution fiable, choisis WAIT. La décision finale BUY/SELL/WAIT doit être cohérente avec M15 et les unités supérieures. Ne prétends pas recalculer des indicateurs absents. Les scores 0-100 sont qualitatifs, jamais une probabilité de gain. Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
+ const started=Date.now();
+ let finalReport=null;
+ try{
+  finalReport=await ask(cloudflare,[{role:'system',content:finalPrompt},{role:'user',content:JSON.stringify({instrument:market.instrument,decisionTimeframe:'M15',period:market.period||null,timeframeReports:reports,macro:boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180})})}],6500,{preserveSystem:true});
+ }catch(e){
+  providerStatus.SYNTHESIS={ok:false,provider:cloudflare.name,error:clean(e.message||'Erreur Cloudflare',180),code:e.code||null};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:providerStatus.SYNTHESIS.error}};
+  return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Cloudflare n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Cloudflare.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
+ }
+ providerStatus.SYNTHESIS={ok:true,provider:cloudflare.name,model:cloudflare.model,latencyMs:Date.now()-started};
+ const veto=finalReport.veto===true||finalReport.riskLevel==='CRITICAL';
+ const decision=veto?'WAIT':dir(finalReport);
+ const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:cloudflare.name,decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
+ return {data:{...finalReport,decision,collaboration},provider:'AUREVIA · Cloudflare synthèse finale',model:cloudflare.model,attempts:[]};
 }
 
 export async function runAureviaM5Confirmation({scenario, candles, indicators, structure}) {

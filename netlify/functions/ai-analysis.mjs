@@ -48,40 +48,40 @@ export async function handler(event){
  if(event.httpMethod!=='POST')return json(405,{error:'Méthode non autorisée.'});
  let body;try{body=JSON.parse(event.body||'{}')}catch{return json(400,{error:'JSON invalide.'});}
  let ctx;try{ctx=await verifyBearerUser(event);await assertActiveSession(ctx);}catch(e){return json(e.statusCode||401,{error:e.message||'Session invalide.'});}
- const {instrument,m15,context={}}=body;
- if(!allowed.has(instrument)||!m15||!Array.isArray(m15.candles)||m15.candles.length!==250)return json(400,{error:'AUREVIA exige exactement 250 bougies M15 clôturées pour l’analyse détaillée.',code:'M15_HISTORY_INCOMPLETE',receivedCandleCountM15:Array.isArray(m15?.candles)?m15.candles.length:0,requiredCandleCountM15:250});
- const m15Stamp=Date.parse(m15.candles.at(-1)?.time||'');
- const m15ClosedAt=m15Stamp+15*60000,m15Age=Date.now()-m15ClosedAt;
- if(!Number.isFinite(m15Stamp)||!Number.isFinite(m15Age)||m15Age< -5*60000||m15Age>22.5*60000)
-  return json(409,{error:'Horodatage de la dernière bougie M15 invalide ou trop ancien.',code:'M15_HISTORY_STALE'});
- const primary=m15;
- const marketStatus=getMarketStatus(instrument);if(!marketStatus.tradable)return json(409,{error:'Marché fermé pour le week-end. Aucune directive de trading ne peut être générée avant la réouverture.',code:'MARKET_CLOSED',marketStatus});
- const candles=primary.candles.map(c=>({t:c.time,o:Number(c.open),h:Number(c.high),l:Number(c.low),c:Number(c.close),v:c.volume==null?null:Number(c.volume)}));
- if(candles.some(c=>![c.o,c.h,c.l,c.c].every(Number.isFinite)||c.h<Math.max(c.o,c.c)||c.l>Math.min(c.o,c.c)))return json(400,{error:'Bougies M15 invalides.'});
- const last=candles.at(-1),prior=candles.at(-2),lastCandleStamp=Date.parse(last.t);if(!Number.isFinite(lastCandleStamp)||Date.now()-(lastCandleStamp+15*60*1000)>22.5*60*1000||lastCandleStamp>Date.now()+5*60*1000)return json(409,{error:'Dernière bougie M15 trop ancienne ou horodatage invalide.',code:'M15_HISTORY_STALE'});
- const payload={instrument,decisionTimeframe:'M15',candles,indicators:compactAIContext(primary.indicators||{}),structure:compactAIContext(primary.structure||{}),patterns:compactAIContext((primary.patterns||[]).slice(-8)),volumeProfile:compactAIContext(primary.volumeProfile||null),fibonacci:compactAIContext(primary.fibonacci||null),price:last.c,previousClose:prior.c,context:{timeframes:compactAIContext(context.timeframes||{}),macro:compactMacroContext(context.macro||'non disponible')}};
-  const system=`AUREVIA COPILOT — analyste multi-actifs. Réponds en français, uniquement en JSON valide. Aucune exécution d'ordre.
-OBJECTIF: décider BUY, SELL ou WAIT à partir d'une lecture réelle du marché, sans exiger une confluence parfaite.
-HIÉRARCHIE MULTI-UNITÉS: M15 est l’unité principale de décision et d’analyse détaillée, fondée sur exactement 250 bougies clôturées. Confronte H4 (biais majeur), H1 (confirmation intermédiaire) et M30 (contexte complémentaire facultatif). M30, H4 et H1 peuvent être indisponibles et restent alors neutres, jamais inventés : leur absence ne bloque jamais une analyse M15 valide. Explique les accords et divergences (correction, continuation ou retournement). L'entrée n'est PAS immédiate: propose une zone d'opportunité et attends sa mitigation; après mitigation, la surveillance séparée analyse exclusivement M5 pour valider ou refuser l’entrée. Ne prétends pas que M5 a été confirmé dans cette analyse si ses données ne sont pas fournies.
-LECTURE TECHNIQUE: étudie M15 en profondeur avec les 250 OHLC, EMA20/50/100/200, RSI, MACD, Bollinger, ATR, structure, BOS/CHoCH, liquidité, sweeps, supports/résistances, chandeliers et figures confirmées. Utilise M30, H1 et H4 uniquement comme contextes facultatifs s’ils sont disponibles. Pondère les divergences; n'exige pas l'alignement de tous les indicateurs. Ne fabrique aucune donnée.
-FIBONACCI et Volume Profile (POC/VAH/VAL/HVN/LVN) sont facultatifs: leur absence ne doit jamais provoquer WAIT. Utilise-les seulement s'ils sont présents et utiles.
-CONTEXTE FONDAMENTAL POUR TOUS LES INSTRUMENTS: macro, DXY, rendements, calendrier et actualités ne sont JAMAIS une condition obligatoire pour proposer BUY/SELL; ils restent facultatifs/non bloquants. Le DXY ne peut orienter le biais directionnel que si macro.dxy.usableForDirectionalBias=true et freshness=recent; si stale, future ou unknown, indique-le comme indisponible/non exploitable et n'en déduis aucune direction. Pour les paires, considère devise de base et cotation; pour actifs USD, le canal USD sans corrélation parfaite. Après une annonce, compare réel/prévision/précédent si fournis, puis analyse la réaction réellement observée dans les prix. FRED peut être retardé: respecte ses dates. Les actualités GDELT dont dateBasis=gdelt_first_seen indiquent seulement la première détection par GDELT, pas l'heure de publication par le média; ne présente jamais seenAt comme une date de publication confirmée. Une annonce peut justifier prudence/timing, jamais WAIT automatiquement.
-DÉCISION: BUY/SELL si le M15 présente une direction identifiable avec entrée et invalidation raisonnables. WAIT seulement si M15 est réellement indécis ou si les données M15 essentielles manquent/sont périmées. Si le risque événementiel est excessif, explique NO TRADE dans risks sans inventer de signal.
-SCÉNARIO: définis une vraie zone d'opportunité de mitigation (OB/FVG/support-résistance ou zone de liquidité appuyée par les données), avec bornes précises. Le prix actuel ne doit pas être présenté comme une entrée exécutée si la zone n'a pas été revisitée. Fournis un prix d'entrée indicatif situé dans la zone, SL derrière l'invalidation structurelle, 1 à 3 TP et RR cohérent. Activation = mitigation puis confirmation structurelle M5 gérée par le surveillant; aucun signal d'entrée immédiat avant cela. Le score confirmationScore (0-100) mesure la confluence technique, pas une probabilité. Fournis scoreComponents : 5 à 10 facteurs réellement vérifiés, chacun avec label, passed (booléen), weight (poids positif); la somme des poids doit faire 100 et les facteurs doivent justifier le score. estimatedWinRate doit être null si non estimable honnêtement; si fourni, il reste subjectif et non calibré statistiquement.
-SI AUCUN SCÉNARIO BUY/SELL N’EST DÉFENDABLE : explique-le dans noScenarioReason et fournis 1 à 4 watchDirectives plausibles, conditionnelles et observables. Chaque directive contient condition, expectedReaction, confirmation et invalidation. Ne donne aucun ordre immédiat ni prix inventé ; si les niveaux sont incertains, formule des conditions qualitatives.\nFORMAT JSON exact: {decision:"BUY|SELL|WAIT",summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[]}. buy/sell = objet ou null. Chaque scénario: {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType:"BUY MARKET|SELL MARKET|BUY LIMIT|SELL LIMIT|BUY STOP|SELL STOP|BUY STOP LIMIT|SELL STOP LIMIT",triggerPrice:null|number,limitPrice:null|number (MARKET: les deux null; LIMIT: entry=limitPrice; STOP: entry=triggerPrice; STOP LIMIT: entry=limitPrice et déclenchement cohérent),confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate:null|number,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}. Ne force jamais les deux directions. Donne des prix cohérents avec le dernier cours M15.`;
- try {
-   const result=await runAureviaCollaboration({messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(payload)}]});
-   const out=result.data;
-   const buy=cleanScenario(out.buy,'BUY',last.c),sell=cleanScenario(out.sell,'SELL',last.c);
-   let decision=['BUY','SELL','WAIT'].includes(out.decision)?out.decision:'WAIT';
-   if(decision==='BUY'&&!buy)decision='WAIT';if(decision==='SELL'&&!sell)decision='WAIT';
-   const collaboration=out.collaboration&&typeof out.collaboration==='object'?{...out.collaboration,decisionAfterReview:decision,...(decision!==out.decision?{synthesisReason:(out.collaboration.synthesisReason||'')+' La validation des niveaux par AUREVIA a également ramené la décision à WAIT.'}:{})}:null;
-   const watchDirectives=Array.isArray(out.watchDirectives)?out.watchDirectives.slice(0,6).map(x=>({condition:String(x.condition||'').slice(0,280),expectedReaction:String(x.expectedReaction||'').slice(0,280),confirmation:String(x.confirmation||'').slice(0,280),invalidation:String(x.invalidation||'').slice(0,280)})).filter(x=>x.condition||x.confirmation):[];
-  const noScenarioReason=String(out.noScenarioReason||'').slice(0,1200);
-  return json(200,{decision,candleCountM15:candles.length,candleHistoryTarget:250,candleHistoryComplete:candles.length===250,collaboration,summary:String(out.summary||'').slice(0,4000),marketReading:String(out.marketReading||'').slice(0,10000),noScenarioReason,watchDirectives,risks:Array.isArray(out.risks)?out.risks.slice(0,10):[],missingData:Array.isArray(out.missingData)?out.missingData.slice(0,10):[],scenarios:{buy,sell},provider:'AUREVIA',decisionTimeframe:'M15',probabilityDisclaimer:'Estimation subjective non calibrée statistiquement. À ne pas interpréter comme une fréquence de réussite démontrée.'});
- } catch(e) {
-   console.error('[AUREVIA ai-analysis] échec multi-fournisseur',JSON.stringify({code:e.code,attempts:e.attempts||[]}));
-   return json(e.statusCode||502,{error:e.message||'Moteur IA temporairement indisponible.',code:e.code||'AI_ERROR',retryable:true,providerDiagnostics:{attempts:e.attempts||[],elapsedMs:e.elapsedMs||null}});
+ const {instrument,frames,context={}}=body;
+ if(!allowed.has(instrument)||!frames||typeof frames!=='object')return json(400,{error:'Les quatre unités H4, H1, M30 et M15 sont obligatoires.',code:'TIMEFRAME_HISTORY_INVALID'});
+ const limits={H4:42,H1:168,M30:336,M15:500},minutes={H4:240,H1:60,M30:30,M15:15};
+ for(const tf of Object.keys(limits)){
+  const f=frames[tf],candles=f?.candles;
+  if(!Array.isArray(candles)||candles.length<30||candles.length>limits[tf])return json(400,{error:tf+' : historique OHLC absent ou hors limite.',code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:limits[tf]});
+  const stamp=Date.parse(candles.at(-1)?.time||''),age=Date.now()-(stamp+minutes[tf]*60000);
+  if(!Number.isFinite(stamp)||age< -5*60000||age>minutes[tf]*2.5*60000)return json(409,{error:tf+' : dernière bougie invalide ou trop ancienne.',code:'TIMEFRAME_HISTORY_STALE',timeframe:tf});
+  let previous=-Infinity;
+  for(const candle of candles){
+   const t=Date.parse(candle?.time||'');
+   if(!Number.isFinite(t)||t<=previous||![candle.open,candle.high,candle.low,candle.close].every(v=>Number.isFinite(Number(v)))||Number(candle.high)<Math.max(Number(candle.open),Number(candle.close))||Number(candle.low)>Math.min(Number(candle.open),Number(candle.close)))return json(400,{error:tf+' : bougies OHLC invalides ou désordonnées.',code:'TIMEFRAME_CANDLE_INVALID',timeframe:tf});
+   previous=t;
+  }
  }
-
+ const marketStatus=getMarketStatus(instrument);if(!marketStatus.tradable)return json(409,{error:'Marché fermé. Aucune directive de trading ne peut être générée avant la réouverture.',code:'MARKET_CLOSED',marketStatus});
+ const packed={};
+ for(const tf of Object.keys(limits)){
+  const f=frames[tf],last=f.candles.at(-1);
+  packed[tf]={candles:f.candles.map(c=>({t:c.time,o:Number(c.open),h:Number(c.high),l:Number(c.low),c:Number(c.close),v:c.volume==null?null:Number(c.volume)})),indicators:compactAIContext(f.indicators||{}),structure:compactAIContext(f.structure||{}),patterns:compactAIContext((f.patterns||[]).slice(-10)),volumeProfile:compactAIContext(f.volumeProfile||null),fibonacci:compactAIContext(f.fibonacci||null),periodStart:f.periodStart||f.candles[0].time,periodEnd:f.periodEnd||last.time};
+ }
+ const m15=packed.M15.candles,last=m15.at(-1),prior=m15.at(-2);
+ const payload={instrument,decisionTimeframe:'M15',frames:packed,period:{start:packed.M15.periodStart,end:packed.M15.periodEnd},context:{macro:compactMacroContext(context.macro||'non disponible')}};
+ const system='AUREVIA COPILOT — pipeline séquentiel multi-unités H4 → H1 → M30 → M15, puis synthèse finale Cloudflare. Le serveur transmet chaque unité à son analyste dédié et conserve son rapport complet. Les quatre rapports sont obligatoires. M15 est l’unité de décision finale; M5 reste une confirmation d’entrée distincte après mitigation. Aucun ordre n’est exécuté. La synthèse finale Cloudflare décide BUY/SELL/WAIT et peut opposer un veto. Scores de confluence qualitatifs, jamais probabilités de gain. Fournis scénarios et niveaux uniquement s’ils sont défendables. JSON attendu {decision,summary,marketReading,noScenarioReason,watchDirectives,buy,sell,risks,missingData}.';
+ try{
+  const result=await runAureviaCollaboration({messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(payload)}]});
+  const out=result.data,buy=cleanScenario(out.buy,'BUY',last.c),sell=cleanScenario(out.sell,'SELL',last.c);
+  let decision=['BUY','SELL','WAIT'].includes(out.decision)?out.decision:'WAIT';
+  if(decision==='BUY'&&!buy)decision='WAIT';if(decision==='SELL'&&!sell)decision='WAIT';
+  const collaboration=out.collaboration&&typeof out.collaboration==='object'?{...out.collaboration,decisionAfterSynthesis:decision}:null;
+  const watchDirectives=Array.isArray(out.watchDirectives)?out.watchDirectives.slice(0,6).map(x=>({condition:String(x.condition||'').slice(0,280),expectedReaction:String(x.expectedReaction||'').slice(0,280),confirmation:String(x.confirmation||'').slice(0,280),invalidation:String(x.invalidation||'').slice(0,280)})).filter(x=>x.condition||x.confirmation):[];
+  return json(200,{decision,candleCountM15:m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(packed).map(([tf,f])=>[tf,f.candles.length])),period:payload.period,collaboration,summary:String(out.summary||'').slice(0,4000),marketReading:String(out.marketReading||'').slice(0,10000),noScenarioReason:String(out.noScenarioReason||'').slice(0,1200),watchDirectives,risks:Array.isArray(out.risks)?out.risks.slice(0,10):[],missingData:Array.isArray(out.missingData)?out.missingData.slice(0,10):[],scenarios:{buy,sell},provider:'AUREVIA · Cloudflare synthèse finale',decisionTimeframe:'M15',probabilityDisclaimer:'Score qualitatif non calibré statistiquement ; aucune probabilité de gain démontrée.'});
+ }catch(e){
+  console.error('[AUREVIA ai-analysis] échec pipeline séquentiel',JSON.stringify({code:e.code,attempts:e.attempts||[]}));
+  return json(e.statusCode||502,{error:e.message||'Moteur IA temporairement indisponible.',code:e.code||'AI_ERROR',retryable:true,providerDiagnostics:{attempts:e.attempts||[],elapsedMs:e.elapsedMs||null}});
+ }
 }
