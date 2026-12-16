@@ -2,6 +2,7 @@ import {verifyBearerUser,assertActiveSession,json} from './_session-auth.mjs';
 import {getMarketStatus} from '../../market-hours.js';
 import {runAureviaCollaboration} from './ai-collaboration.mjs';
 import {MARKET_IDS} from '../../market-catalog.js';
+import {signScenarioAnalysisAttestation} from './_scenario-confrontation-proof.mjs';
 const finite=n=>Number.isFinite(Number(n));
 // Réduit les blocs de contexte facultatifs sans supprimer les données techniques utiles.
 function compactAIContext(value, depth=0) {
@@ -78,10 +79,12 @@ export async function handler(event){
   let decision=['BUY','SELL','WAIT'].includes(out.decision)?out.decision:'WAIT';
   if(decision==='BUY'&&!buy)decision='WAIT';if(decision==='SELL'&&!sell)decision='WAIT';
   const collaboration=out.collaboration&&typeof out.collaboration==='object'?{...out.collaboration,decisionAfterSynthesis:decision}:null;
+  let analysisAttestation=null;
+  try{analysisAttestation=signScenarioAnalysisAttestation({userId:ctx.user.id,instrument,candidates:{buy,sell}});}catch(error){console.error('[AUREVIA ai-analysis] attestation non émise',error.message);}
   const providerStatus=collaboration?.providerStatus||{};
   const providerDiagnostics={attempts:Object.entries(providerStatus).map(([stage,a])=>({stage,provider:a.provider||stage,status:a.ok?'OK':'ÉCHEC',code:a.code||null,elapsedMs:Number.isFinite(Number(a.latencyMs))?Number(a.latencyMs):null,issue:a.error||null,model:a.model||null,usage:a.usage||null}))};
   const watchDirectives=Array.isArray(out.watchDirectives)?out.watchDirectives.slice(0,6).map(x=>({condition:String(x.condition||'').slice(0,280),expectedReaction:String(x.expectedReaction||'').slice(0,280),confirmation:String(x.confirmation||'').slice(0,280),invalidation:String(x.invalidation||'').slice(0,280)})).filter(x=>x.condition||x.confirmation):[];
-  return json(200,{decision,candleCountM15:m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(packed).map(([tf,f])=>[tf,f.candles.length])),period:payload.period,summary:String(out.summary||'').slice(0,4000),marketReading:String(out.marketReading||'').slice(0,10000),noScenarioReason:String(out.noScenarioReason||'').slice(0,1200),watchDirectives,risks:Array.isArray(out.risks)?out.risks.slice(0,10):[],missingData:Array.isArray(out.missingData)?out.missingData.slice(0,10):[],scenarios:{buy,sell},providerDiagnostics,provider:'AUREVIA · Cloudflare synthèse finale',decisionTimeframe:'M15',probabilityDisclaimer:'Score qualitatif non calibré statistiquement ; aucune probabilité de gain démontrée.'});
+  return json(200,{decision,analysisAttestation,candleCountM15:m15.length,candleHistoryTarget:500,candleHistoryComplete:m15.length===500,frameCandleCounts:Object.fromEntries(Object.entries(packed).map(([tf,f])=>[tf,f.candles.length])),period:payload.period,summary:String(out.summary||'').slice(0,4000),marketReading:String(out.marketReading||'').slice(0,10000),noScenarioReason:String(out.noScenarioReason||'').slice(0,1200),watchDirectives,risks:Array.isArray(out.risks)?out.risks.slice(0,10):[],missingData:Array.isArray(out.missingData)?out.missingData.slice(0,10):[],scenarios:{buy,sell},providerDiagnostics,provider:'AUREVIA · Cloudflare synthèse finale',decisionTimeframe:'M15',probabilityDisclaimer:'Score qualitatif non calibré statistiquement ; aucune probabilité de gain démontrée.'});
  }catch(e){
   console.error('[AUREVIA ai-analysis] échec pipeline séquentiel',JSON.stringify({code:e.code,attempts:e.attempts||[]}));
   return json(e.statusCode||502,{error:'Analyse temporairement indisponible. Vérifiez les données et réessayez plus tard.',code:e.code||'AI_ERROR',retryable:true,providerDiagnostics:{attempts:(Array.isArray(e.attempts)?e.attempts:[]).map((a,index)=>({stage:a.timeframe||a.stage||`ÉTAPE ${index+1}`,provider:a.provider||a.name||a.timeframe||'fournisseur',status:a.ok===true?'OK':'ÉCHEC',code:a.code||null,elapsedMs:Number.isFinite(Number(a.latencyMs??a.elapsedMs))?Number(a.latencyMs??a.elapsedMs):null,issue:a.error||a.issue||null}))}});
