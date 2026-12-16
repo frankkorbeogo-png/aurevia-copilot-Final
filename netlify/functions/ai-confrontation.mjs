@@ -2,6 +2,15 @@ import {verifyBearerUser,assertActiveSession,json} from './_session-auth.mjs';
 import {runAureviaAI} from './_ai-provider.mjs';
 import {signScenarioConfrontationProof,verifyScenarioAnalysisAttestation} from './_scenario-confrontation-proof.mjs';
 const clean=(v,max=1800)=>String(v??'').trim().slice(0,max);
+const consumeAnalysisAttestation=async({nonce,userId,expiresAt})=>{
+ const url=String(process.env.SUPABASE_URL||'').trim(),serviceKey=String(process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
+ if(!url||!serviceKey)throw new Error('Supabase indisponible pour protéger la preuve contre le rejeu.');
+ const response=await fetch(`${url}/rest/v1/rpc/aurevia_consume_scenario_analysis_attestation`,{method:'POST',headers:{apikey:serviceKey,authorization:`Bearer ${serviceKey}`,'content-type':'application/json'},body:JSON.stringify({p_nonce:nonce,p_user_id:userId,p_expires_at:new Date(expiresAt).toISOString()})});
+ if(!response.ok)throw new Error(`Consommation de l’attestation refusée (${response.status}).`);
+ const consumed=await response.json();
+ if(consumed!==true)throw new Error('Cette attestation a déjà servi à émettre une preuve de confrontation.');
+};
+
 const allowed=new Set(['XAUUSD','XAGUSD','EURUSD','GBPUSD','USDJPY','AUDUSD','USDCAD','USDCHF','NZDUSD','EURGBP','EURJPY','GBPJPY','US30','NAS100','SPX500','BTCUSD','ETHUSD']);
 export async function handler(event){
  if(event.httpMethod!=='POST')return json(405,{error:'Méthode non autorisée.'});
@@ -24,6 +33,7 @@ export async function handler(event){
   let confrontationProof=null;
   if(['ACCORD','PARTIEL'].includes(verdict)&&candidate?.status==='IDENTIFIED'){
    try{if(Number(user.zoneLow)!==Number(candidate.entryZoneLow)||Number(user.zoneHigh)!==Number(candidate.entryZoneHigh))throw new Error('La zone personnelle doit correspondre à la zone du scénario M15 attesté.');
+    await consumeAnalysisAttestation({nonce:attestation.payload.nonce,userId:ctx.user.id,expiresAt:attestation.payload.expiresAt});
     confrontationProof=signScenarioConfrontationProof({userId:ctx.user.id,instrument,direction:user.direction,zoneLow:user.zoneLow,zoneHigh:user.zoneHigh,candidate,analysisNonce:attestation.payload.nonce});}
    catch(error){console.error('[AUREVIA ai-confrontation] preuve non émise',error.message);}
   }
