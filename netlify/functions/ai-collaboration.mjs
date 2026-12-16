@@ -90,8 +90,8 @@ export function compactRoleMessages(messages,role,aggressive=false){
     data.candles=compactCandleHistory(data.candles,{precision:7,withTimestamps:true});
     const original=data;
     data={
-     instrument:original.instrument,decisionTimeframe:'M15',
-     candleEncoding:'Exactly 250 chronological M15 OHLC candles. Row 1: [epoch seconds, open, high, low, close]. Following rows: [delta seconds from prior candle, open, high, low, close].',
+     instrument:original.instrument,decisionTimeframe:'M30',
+     candleEncoding:'Up to 336 chronological M30 OHLC candles. Row 1: [epoch seconds, open, high, low, close]. Following rows: [delta seconds from prior candle, open, high, low, close].',
      candles:original.candles,
      indicators:boundedValue(original.indicators,{maxDepth:3,arrayLimit:4,stringLimit:160}),
      structure:boundedValue(original.structure,{maxDepth:3,arrayLimit:4,stringLimit:160}),
