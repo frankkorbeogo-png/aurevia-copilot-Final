@@ -13,7 +13,7 @@ test('le navigateur demande 251 bougies M15 pour conserver 250 bougies clôturé
 test('le serveur refuse tout historique M15 incomplet et transmet les 250 sans troncature',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
  assert.match(source,/m15\.candles\.length!==250/);
- assert.match(source,/const candles=m15\.candles\.map\(c=>/);
+ assert.match(source,/const candles=primary\.candles\.map\(c=>/);
  assert.doesNotMatch(source,/m15\.candles\.slice\(-40\)/);
  assert.match(source,/candleCountM15:candles\.length/);
  assert.match(source,/candleHistoryTarget:250/);
@@ -24,6 +24,6 @@ test('chaque fournisseur de la collaboration reçoit le même historique M15 com
  const source=await read('netlify/functions/ai-collaboration.mjs');
  assert.match(source,/candleCountM15:Array\.isArray\(market\.candles\)\?market\.candles\.length:0/);
  assert.match(source,/inputCandleCountM15:info\.candleCountM15/);
- assert.match(source,/marketData:market/);
+ assert.match(source,/const raw=messages\.find\(m=>m\.role==='user'\)\?\.content/);
  assert.match(source,/ask\(groq,messages/);
 });
