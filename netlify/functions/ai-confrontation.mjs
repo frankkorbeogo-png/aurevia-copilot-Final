@@ -1,5 +1,6 @@
 import {verifyBearerUser,assertActiveSession,json} from './_session-auth.mjs';
 import {runAureviaAI} from './_ai-provider.mjs';
+import {signScenarioConfrontationProof} from './_scenario-confrontation-proof.mjs';
 const clean=(v,max=1800)=>String(v??'').trim().slice(0,max);
 const allowed=new Set(['XAUUSD','XAGUSD','EURUSD','GBPUSD','USDJPY','AUDUSD','USDCAD','USDCHF','NZDUSD','EURGBP','EURJPY','GBPJPY','US30','NAS100','SPX500','BTCUSD','ETHUSD']);
 export async function handler(event){
@@ -13,8 +14,15 @@ export async function handler(event){
  try {
   const result=await runAureviaAI({messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({instrument,decisionTimeframe:'M15',aiAnalysis:ai,traderAnalysis:user})}],temperature:0.35,max_tokens:2200});
   const out=result.data;
+  const verdict=['ACCORD','DESACCORD','PARTIEL','REVISION','INSUFFISANT'].includes(out.verdict)?out.verdict:'INSUFFISANT';
   const arr=k=>Array.isArray(out[k])?out[k].slice(0,8).map(x=>clean(x,500)):[];
-  return json(200,{provider:'AUREVIA',instrument,timeframe:'M15',verdict:['ACCORD','DESACCORD','PARTIEL','REVISION','INSUFFISANT'].includes(out.verdict)?out.verdict:'PARTIEL',agreements:arr('agreements'),disagreements:arr('disagreements'),overlooked:arr('overlooked'),traderContribution:clean(out.traderContribution,1800),groqPosition:clean(out.groqPosition,1800),finalConclusion:clean(out.finalConclusion,2400),watchConditions:arr('watchConditions'),summary:clean(out.summary,4000),numericLevelsChanged:false,notice:'Les niveaux M15 initiaux restent inchangés ; une nouvelle analyse est requise pour les recalculer.'});
+  const candidate=ai.scenarios?.[user.direction.toLowerCase()];
+  let confrontationProof=null;
+  if(['ACCORD','PARTIEL'].includes(verdict)&&candidate?.status==='IDENTIFIED'){
+   try{confrontationProof=signScenarioConfrontationProof({userId:ctx.user.id,instrument,direction:user.direction,zoneLow:user.zoneLow,zoneHigh:user.zoneHigh,candidate});}
+   catch(error){console.error('[AUREVIA ai-confrontation] preuve non émise',error.message);}
+  }
+  return json(200,{provider:'AUREVIA',instrument,timeframe:'M15',verdict,confrontationProof,agreements:arr('agreements'),disagreements:arr('disagreements'),overlooked:arr('overlooked'),traderContribution:clean(out.traderContribution,1800),groqPosition:clean(out.groqPosition,1800),finalConclusion:clean(out.finalConclusion,2400),watchConditions:arr('watchConditions'),summary:clean(out.summary,4000),numericLevelsChanged:false,notice:'Les niveaux M15 initiaux restent inchangés ; une nouvelle analyse est requise pour les recalculer.'});
  } catch(error) {
   console.error('[AUREVIA ai-confrontation] échec multi-fournisseur',JSON.stringify({code:error.code,attempts:error.attempts||[]}));
   return json(error.statusCode||502,{error:error.message||'Moteur IA temporairement indisponible.',code:error.code||'AI_ERROR',providerDiagnostics:{attempts:error.attempts||[],elapsedMs:error.elapsedMs||null}});
