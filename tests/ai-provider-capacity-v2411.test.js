@@ -24,7 +24,11 @@ test('Groq garde le contexte initial puis compacte seulement après HTTP 413', (
 });
 
 test('l’analyse transmet H4, H1, M30 et M15 puis réserve la validation d’entrée à M5', () => {
-  assert.match(clientSource, /timeframes:\{H4:frameBrief\('H4'\),H1:frameBrief\('H1'\),M30:frameBrief\('M30'\),M15:frameBrief\('M15'\)\}/);
-  assert.match(analysisSource, /Ne prétends pas que M5 a été confirmé/);
-  assert.match(analysisSource, /mitigation puis confirmation structurelle M5/);
+  assert.match(clientSource, /H4:\{interval:'4h',count:42\}/);
+  assert.match(clientSource, /H1:\{interval:'1h',count:168\}/);
+  assert.match(clientSource, /M30:\{interval:'30min',count:336\}/);
+  assert.match(clientSource, /M15:\{interval:'15min',count:500\}/);
+  assert.match(clientSource, /requestAureviaAnalysis\(symbol,aiFrames/);
+  assert.match(analysisSource, /M5 reste une confirmation d’entrée distincte après mitigation/);
+  assert.match(analysisSource, /Les quatre rapports sont obligatoires/);
 });
