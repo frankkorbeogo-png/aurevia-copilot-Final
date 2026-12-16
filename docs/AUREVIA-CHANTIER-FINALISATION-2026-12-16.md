@@ -49,3 +49,13 @@ Branche de travail : `main` uniquement
 
 ## État de livraison
 Les modifications de code sont sur `main`. La suite complète doit être confirmée sur le dernier commit. Le build de production est `npm run build` (`node scripts/build.mjs`) ; il reconstruit uniquement `dist/` à partir des fichiers locaux et ne contacte aucun service externe. Netlify est configuré pour publier `dist/` et déployer les fonctions depuis `netlify/functions`. Aucun build ni déploiement de production n’a été lancé à ce stade. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
+
+
+## Procédure de déploiement manuel (à exécuter uniquement après accord)
+1. Ouvrir le projet Netlify `aurevia-copilot-ia` et vérifier que la branche de production est `main`.
+2. Les builds étant actuellement arrêtés dans les paramètres Netlify, ouvrir **Project configuration → Developer settings → Continuous deployment → Build settings** et choisir **Activate builds**. Cette action seule ne lance pas de build.
+3. Ouvrir **Deploys**, choisir **Trigger deploy**, puis déclencher le déploiement de la branche de production `main`.
+4. Vérifier que le build et les fonctions sont en état `ready` avant de considérer la version comme publiée. Si l’auto-publication est suspendue, publier explicitement le déploiement prêt depuis sa page de détails.
+5. Tester le site de production et les fonctions planifiées après publication.
+
+Ne pas utiliser Netlify Drop ni téléverser un ancien dossier `dist`. Le déploiement Git doit construire le HEAD de `main` avec `npm run build`, publier `dist/` et inclure les fonctions de `netlify/functions`. Aucun déploiement n’est lancé par cette procédure tant que l’utilisateur ne l’exécute pas ou ne l’autorise pas explicitement.
