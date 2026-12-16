@@ -57,7 +57,7 @@ test('la suppression définitive est liée avant la restauration asynchrone de s
 test('les quatre historiques sont transmis au moteur avec une limite M15 de 500 bougies',async()=>{
  const analysis=await read('analysis.js'),endpoint=await read('netlify/functions/ai-analysis.mjs'),collaboration=await read('netlify/functions/ai-collaboration.mjs');
  assert.match(analysis,/M15:\{interval:'15min',count:500\}/);assert.match(analysis,/requestAureviaAnalysis\(symbol,aiFrames/);assert.match(analysis,/const primary=analyses\.M15/);
- assert.match(endpoint,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);assert.match(endpoint,/decisionTimeframe:'M15'/);assert.match(endpoint,/candleHistoryTarget:500/);
+ assert.match(endpoint,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);assert.match(endpoint,/decisionTimeframe:'M15'/);assert.match(endpoint,/candleHistoryTarget:COMMON_M15_WINDOW/);
  assert.match(collaboration,/timeframe:"M30"/);assert.match(collaboration,/336 chronological M30 OHLC candles/);
 });
 test('H4, H1, M30 et M15 alimentent la synthèse ; M5 reste séparé après mitigation',async()=>{
