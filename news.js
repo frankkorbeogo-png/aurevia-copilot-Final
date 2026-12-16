@@ -1,25 +1,9 @@
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
 
-function renderCalendarTable(events){
- const table=el('table','economic-calendar-table');
- const head=el('thead');const row=el('tr');
- for(const label of ['Événement','Devise','Impact','Date et heure (Burkina Faso)','Source'])row.append(el('th','',label));
- head.append(row);table.append(head);
- const body=el('tbody');
- if(!events.length){const empty=el('tr');const cell=el('td','muted','Aucune publication officielle à venir dans les 30 prochains jours.');cell.colSpan=5;empty.append(cell);body.append(empty);}
- for(const event of events){
-  const tr=el('tr');const date=new Date(event.scheduledAt);
-  const local=Number.isFinite(date.getTime())?new Intl.DateTimeFormat('fr-FR',{timeZone:'Africa/Ouagadougou',dateStyle:'medium',timeStyle:'short'}).format(date):'Horaire indisponible';
-  for(const value of [event.name,event.currency||'—',event.impact||'Non précisé',local,event.source||'Source non précisée'])tr.append(el('td','',value));
-  if(event.sourceUrl&&/^https?:\/\//i.test(event.sourceUrl)){const cell=tr.lastElementChild;const link=el('a','small-btn','Ouvrir');link.href=event.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';cell.append(' ',link);}
-  body.append(tr);
- }
- table.append(body);return table;
-}
 
 export function initEconomicCalendar(container){
  if(!container)return ()=>{};
- let disposed=false,timer=null,observer=null,requestController=null,loadId=0;
+ let disposed=false,timer=null,observer=null,loadId=0;
  const section=el('section','aurevia-calendar-tv'),heading=el('div','calendar-tv-heading','Calendrier économique');
  const description=el('p','calendar-tv-description','Calendrier mondial fourni exclusivement par TradingView.');
  const status=el('p','calendar-tv-status','Chargement du calendrier TradingView…'),mount=el('div','aurevia-calendar-tv-mount'),actions=el('div','calendar-tv-actions');
