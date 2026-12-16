@@ -25,7 +25,7 @@ Branche de travail : `main` uniquement
 - Les niveaux d’un scénario ne peuvent pas être modifiés entre la confrontation et l’enregistrement sans relancer la confrontation.
 - Mise à jour du texte de régression obsolète et correction du texte M15 de 250 à jusqu’à 500 bougies.
 - Tests unitaires ajoutés pour la signature, l’expiration, la falsification et le refus d’enregistrement sans preuve.
-- Synchronisation FRED corrigée : ajout d’un délai de 1,1 seconde entre les lots de requêtes afin de respecter la limite de deux requêtes par seconde ; test de régression associé.
+- Synchronisation FRED corrigée : ajout d’un délai de 650 ms entre les requêtes individuelles afin de respecter la limite de deux requêtes par seconde ; test de régression associé.
 
 ## Vérifications restantes avant clôture
 1. Exécuter la suite complète de tests et le build sur le dernier commit `main`.
