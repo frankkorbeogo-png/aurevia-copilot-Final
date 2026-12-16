@@ -24,6 +24,9 @@ Branche de travail : `main` uniquement
 - Le navigateur transmet la preuve délivrée par le service de confrontation ; le stockage local seul ne suffit plus.
 - Les niveaux d’un scénario ne peuvent pas être modifiés entre la confrontation et l’enregistrement sans relancer la confrontation.
 - Les diagnostics de chaque fournisseur IA (étape, statut, code, latence et motif d’échec) sont transmis par le backend et affichés dans les détails de l’analyse.
+- Correction d’un défaut de reprise HTTP 413 : le compactage Groq cible désormais la structure réellement imbriquée du rapport M30, conserve les 336 bougies, les rapports précédents et le contexte macro, et refuse les historiques hors limite.
+- Message de sécurité explicite ajouté à l’interface : aucune entrée n’est proposée après une erreur technique ou des données invalides.
+- Les tests hérités qui imposaient 250 bougies M15 ou rendaient H4/H1/M30 facultatifs ont été réécrits pour contrôler le contrat actuel, sans modifier les exigences fonctionnelles.
 - Mise à jour du texte de régression obsolète et correction du texte M15 de 250 à jusqu’à 500 bougies.
 - Tests unitaires ajoutés pour la signature, l’expiration, la falsification et le refus d’enregistrement sans preuve.
 - Synchronisation FRED corrigée : ajout d’un délai de 650 ms entre les requêtes individuelles afin de respecter la limite de deux requêtes par seconde ; test de régression associé.
@@ -45,4 +48,4 @@ Branche de travail : `main` uniquement
 - Le calendrier FRED a continué à insérer/actualiser des événements dans `economic_release_events` (21 lignes observées, prochaine date enregistrée au 30 décembre 2026).
 
 ## État de livraison
-Les modifications de code sont sur `main`. La suite complète et le build doivent être confirmés sur le dernier commit après les correctifs de diagnostic IA et de limitation FRED. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
+Les modifications de code sont sur `main`. La suite complète doit être confirmée sur le dernier commit. Le build de production est `npm run build` (`node scripts/build.mjs`) ; il reconstruit uniquement `dist/` à partir des fichiers locaux et ne contacte aucun service externe. Netlify est configuré pour publier `dist/` et déployer les fonctions depuis `netlify/functions`. Aucun build ni déploiement de production n’a été lancé à ce stade. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
