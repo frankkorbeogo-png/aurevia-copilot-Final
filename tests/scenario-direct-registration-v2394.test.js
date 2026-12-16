@@ -64,9 +64,16 @@ test('le canal Telegram conserve le parcours de confirmation du lot dans le bot'
 
 test('la surveillance ne peut être créée sans une confrontation correspondant à la zone et à la direction',()=>{
  assert.match(app,/aurevia_last_confrontation/);
+ assert.match(app,/jusqu’à 500 bougies M15 clôturées/);
  assert.match(app,/confrontation\.instrument!==instrument/);
  assert.match(app,/currentAnalysis\.zoneLow/);
- assert.match(app,/Confrontez d’abord votre zone d’entrée/);
+ assert.match(app,/confrontation\?\.proof/);
+ assert.match(app,/confrontation_proof:confrontation\.proof/);
+ assert.match(api,/verifyScenarioConfrontationProof/);
+ assert.match(api,/SCENARIO_CONFRONTATION_REQUIRED/);
+ const confrontation=readFileSync(new URL('../netlify/functions/ai-confrontation.mjs',import.meta.url),'utf8');
+ assert.match(confrontation,/signScenarioConfrontationProof/);
+ assert.match(confrontation,/confrontationProof/);
 });
 
 test('la confirmation d’un scénario exige un prix récent et un marché ouvert',()=>{
