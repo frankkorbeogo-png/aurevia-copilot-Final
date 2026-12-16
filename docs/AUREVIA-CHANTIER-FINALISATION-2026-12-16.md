@@ -25,6 +25,7 @@ Branche de travail : `main` uniquement
 - Les niveaux d’un scénario ne peuvent pas être modifiés entre la confrontation et l’enregistrement sans relancer la confrontation.
 - Mise à jour du texte de régression obsolète et correction du texte M15 de 250 à jusqu’à 500 bougies.
 - Tests unitaires ajoutés pour la signature, l’expiration, la falsification et le refus d’enregistrement sans preuve.
+- Synchronisation FRED corrigée : ajout d’un délai de 1,1 seconde entre les lots de requêtes afin de respecter la limite de deux requêtes par seconde ; test de régression associé.
 
 ## Vérifications restantes avant clôture
 1. Exécuter la suite complète de tests et le build sur le dernier commit `main`.
@@ -35,6 +36,12 @@ Branche de travail : `main` uniquement
 6. Vérifier l’exécution et les résultats des tâches planifiées.
 7. Confirmer que l’interface conserve TradingView comme calendrier visible et qu’aucune autre source ne le remplace.
 8. Présenter les résultats de vérification, puis attendre l’autorisation avant tout déploiement.
+
+## État opérationnel observé pendant le chantier
+- Les fonctions `scenario-watch` et `trade-watch` répondent actuellement HTTP 200 sur les derniers passages observés. Les nombreuses erreurs 500 antérieures coïncident avec le redémarrage/rétablissement de la base Supabase ; elles ne sont pas reproduites sur les derniers passages consultés.
+- `global-news-sync` a eu 22 réponses HTTP 502 et 3 réponses HTTP 200 sur les dernières 24 heures. Les passages réussis ne déclenchent aucune insertion dans `global_news_events` : la table reste vide. Le problème GDELT reste donc à isoler entre source amont et récupération d’articles.
+- `market-quote` a renvoyé HTTP 200 pour XAU/USD et HTTP 502 pour XAG/USD dans les requêtes observées. La table `aurevia_market_quotes` ne contient qu’une cotation ancienne (15 novembre 2026) ; elle ne prouve pas la disponibilité actuelle de l’ensemble des instruments.
+- Le calendrier FRED a continué à insérer/actualiser des événements dans `economic_release_events` (21 lignes observées, prochaine date enregistrée au 30 décembre 2026).
 
 ## État de livraison
 Les modifications de code sont sur `main`. La validation CI complète du dernier commit n’est pas encore confirmée. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
