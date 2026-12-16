@@ -21,7 +21,7 @@ export function getAnalysisState(){return latest;}
 export function formatProviderDiagnostics(providerDiagnostics){
  const attempts=Array.isArray(providerDiagnostics?.attempts)?providerDiagnostics.attempts:[];
  if(!attempts.length)return '';
- const lines=attempts.map(a=>{const name=a.provider||a.stage||'fournisseur';const status=a.status||'INCONNU';const code=a.code||'—';const elapsedMs=Number.isFinite(Number(a.elapsedMs))?Number(a.elapsedMs):null;const issue=a.issue?` · ${String(a.issue).slice(0,220)}`:'';return `AUREVIA : ${name} · ${status} · ${code} · ${elapsedMs===null?'—':elapsedMs+' ms'}${issue}`;});
+ const lines=attempts.map(a=>{const name=a.provider||a.stage||'fournisseur';const status=a.status||'INCONNU';const code=a.code||'—';const elapsedMs=a.elapsedMs==null?null:(Number.isFinite(Number(a.elapsedMs))?Number(a.elapsedMs):null);const issue=a.issue?` · ${String(a.issue).slice(0,220)}`:'';return `AUREVIA : ${name} · ${status} · ${code} · ${elapsedMs===null?'—':elapsedMs+' ms'}${issue}`;});
  return `Diagnostic fournisseurs\n${lines.join('\n')}`;
 }
 export function parseProviderTime(value,zone){
