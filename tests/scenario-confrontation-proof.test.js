@@ -38,10 +38,10 @@ test('la migration protège le registre de nonce et rend la consommation atomiqu
  assert.match(api,/rpc\/aurevia_consume_scenario_confrontation_proof/);
  assert.match(api,/consumed!==true/);
  assert.match(sql,/aurevia_scenario_analysis_attestations/);
- assert.match(sql,/on conflict\\(nonce\\) do nothing/);
+ assert.match(sql,/on conflict\(nonce\) do nothing/);
  assert.match(sql,/aurevia_consume_scenario_analysis_attestation/);
- assert.match(sql,/grant execute on function public\\.aurevia_consume_scenario_analysis_attestation[\\s\\S]*to service_role/i);
- assert.match(confrontation,/rpc\\/aurevia_consume_scenario_analysis_attestation/);
+ assert.match(sql,/grant execute on function public\.aurevia_consume_scenario_analysis_attestation[\s\S]*to service_role/i);
+ assert.match(confrontation,/rpc\/aurevia_consume_scenario_analysis_attestation/);
  assert.match(confrontation,/await consumeAnalysisAttestation/);
 
 });
