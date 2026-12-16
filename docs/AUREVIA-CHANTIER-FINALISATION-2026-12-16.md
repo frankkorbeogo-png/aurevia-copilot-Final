@@ -23,6 +23,7 @@ Branche de travail : `main` uniquement
 - L’API d’enregistrement vérifie la signature, le contexte et la cohérence des niveaux avant insertion. Un appel direct à l’API sans preuve valide est refusé.
 - Le navigateur transmet la preuve délivrée par le service de confrontation ; le stockage local seul ne suffit plus.
 - Les niveaux d’un scénario ne peuvent pas être modifiés entre la confrontation et l’enregistrement sans relancer la confrontation.
+- Les diagnostics de chaque fournisseur IA (étape, statut, code, latence et motif d’échec) sont transmis par le backend et affichés dans les détails de l’analyse.
 - Mise à jour du texte de régression obsolète et correction du texte M15 de 250 à jusqu’à 500 bougies.
 - Tests unitaires ajoutés pour la signature, l’expiration, la falsification et le refus d’enregistrement sans preuve.
 - Synchronisation FRED corrigée : ajout d’un délai de 650 ms entre les requêtes individuelles afin de respecter la limite de deux requêtes par seconde ; test de régression associé.
@@ -44,4 +45,4 @@ Branche de travail : `main` uniquement
 - Le calendrier FRED a continué à insérer/actualiser des événements dans `economic_release_events` (21 lignes observées, prochaine date enregistrée au 30 décembre 2026).
 
 ## État de livraison
-Les modifications de code sont sur `main`. La validation CI complète du dernier commit n’est pas encore confirmée. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
+Les modifications de code sont sur `main`. La suite complète et le build doivent être confirmés sur le dernier commit après les correctifs de diagnostic IA et de limitation FRED. Le site publié reste sur un déploiement antérieur ; aucun nouveau déploiement n’a été demandé ni lancé dans ce chantier.
