@@ -25,7 +25,7 @@ test('le cycle de vie du calendrier est attaché à la page Actualités et netto
 test('le DXY est épinglé sur TVC:DXY sans possibilité de changer le symbole', async () => {
   const app = await read('app.js');
   assert.match(app, /Graphique Dollar Index DXY — TradingView/);
-  assert.match(app, /symbol=TVC%3ADXY/);
+  assert.match(app, /DXY_TRADINGVIEW_SYMBOL='TVC:DXY'/);assert.match(app,/symbol=\$\{encodeURIComponent\(DXY_TRADINGVIEW_SYMBOL\)\}/);
   assert.match(app, /symboledit=0/);
   assert.doesNotMatch(app, /symbol=AAPL/);
 });

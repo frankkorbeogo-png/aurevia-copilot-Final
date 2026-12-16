@@ -17,7 +17,7 @@ test('le calendrier TradingView est mondial et visible dès son montage',async()
  assert.match(s,/importanceFilter:'-1,0,1'/);
  assert.doesNotMatch(s,/countryFilter:/);
  assert.match(s,/mount\.replaceChildren\(widget\)/);assert.match(s,/timer=setTimeout/);
- assert.match(s,/height='min\(760px, 78vh\)'/);
+ assert.match(s,/style\.height='min\(760px, 78vh\)'/);
 });
 test('le calendrier reste séparé du contexte macro',async()=>{
  const s=await read('news.js');assert.doesNotMatch(s,/api\/macro-context/);
