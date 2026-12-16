@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {signScenarioConfrontationProof,verifyScenarioConfrontationProof} from '../netlify/functions/_scenario-confrontation-proof.mjs';
 
 const candidate={entry:100,stopLoss:95,takeProfits:[110,120],pendingOrderType:'BUY LIMIT',triggerPrice:99,limitPrice:98};
@@ -23,4 +24,16 @@ test('la preuve expire après quinze minutes et ne peut pas être modifiée',()=
   const tampered=proof.slice(0,-1)+(proof.endsWith('a')?'b':'a');
   assert.equal(verifyScenarioConfrontationProof(tampered,{userId:'user-1',instrument:'XAUUSD',direction:'BUY',zoneLow:99,zoneHigh:101},100001).reason,'invalid_signature');
  }finally{if(old===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=old;}
+});
+
+test('la migration protège le registre de nonce et rend la consommation atomique',async()=>{
+ const sql=await readFile(new URL('../supabase/migrations/20261216190000_aurevia_single_use_server_attested_scenario_proofs.sql',import.meta.url),'utf8');
+ const api=await readFile(new URL('../netlify/functions/scenario-api.mjs',import.meta.url),'utf8');
+ assert.match(sql,/enable row level security/i);
+ assert.match(sql,/revoke all on public\.aurevia_scenario_confrontation_proofs from public, anon, authenticated/i);
+ assert.match(sql,/on conflict\(nonce\) do nothing/i);
+ assert.match(sql,/return v_inserted = 1/i);
+ assert.match(sql,/grant execute on function public\.aurevia_consume_scenario_confrontation_proof[\s\S]*to service_role/i);
+ assert.match(api,/rpc\/aurevia_consume_scenario_confrontation_proof/);
+ assert.match(api,/consumed!==true/);
 });
