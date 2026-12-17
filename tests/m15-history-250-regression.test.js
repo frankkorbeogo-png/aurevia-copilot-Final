@@ -20,13 +20,13 @@ test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien hist
  assert.match(source,/timeframe:"M30"/);assert.match(source,/decisionTimeframe:'M30'/);assert.match(source,/336 chronological M30 OHLC candles/);
  assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
  assert.doesNotMatch(source,/tf==='M15'\?250:30/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
- assert.match(source,/COLLABORATION_BUDGET_MS=34000/);
- assert.match(source,/STAGE_TIMEOUTS=\{cloudflare:12000,zai:8500,groq:3300,openrouter:3300\}/);
+ assert.match(source,/COLLABORATION_BUDGET_MS=42000/);
+ assert.match(source,/STAGE_TIMEOUTS=\{cloudflare:9000,zai:7500,groq:4500,openrouter:6500\}/);\n assert.match(source,/SYNTHESIS_TIMEOUT_MS=10500/);
  assert.match(source,/const order=\[\['H4','cloudflare'\],\['H1','zai'\],\['M30','groq'\],\['M15','openrouter'\]\]/);
  assert.match(source,/finalReport=await ask\(gemini/);
  assert.match(source,/SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS/);
  assert.match(source,/timedOut&&attempt===0/);
  assert.match(source,/retry-after/);
  assert.doesNotMatch(source,/Math\.min\(4200/);
- assert.match(source,/reservedForLater/);
+ assert.match(source,/laterAnalystBudget=order\.slice\(stageIndex\+1\)/);\n assert.match(source,/reservedForLater=laterAnalystBudget\+SYNTHESIS_TIMEOUT_MS\+700/);
 });
