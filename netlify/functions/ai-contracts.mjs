@@ -52,8 +52,7 @@ export function validateFinalSynthesis(report) {
   const blockers = Array.isArray(report.criticalBlockers) ? report.criticalBlockers.filter(Boolean) : [];
   const risks = Array.isArray(report.risks) ? report.risks.filter(Boolean) : [];
   const veto = report.veto === true || String(report.riskLevel || '').toUpperCase() === 'CRITICAL' || blockers.length > 0;
-  if (decision === 'BUY' || decision === 'SELL') {
-    if (veto) throw Object.assign(new Error('Gemini ne peut pas publier BUY/SELL avec un veto ou un bloqueur critique.'), { code: 'FINAL_SYNTHESIS_VETO_CONFLICT' });
+  if ((decision === 'BUY' || decision === 'SELL') && !veto) {
     const scenario = report[decision.toLowerCase()];
     const zone = scenario?.entryZone || {};
     const low = Number(zone.low), high = Number(zone.high), entry = Number(scenario?.entry);
