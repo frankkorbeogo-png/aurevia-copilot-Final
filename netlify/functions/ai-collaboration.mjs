@@ -140,7 +140,7 @@ async function ask(p,messages,timeout=18000,options={}){
   body.max_completion_tokens=aggressive?2200:1800;
   if(p.model.startsWith('openai/gpt-oss-')){body.reasoning_effort='low';body.include_reasoning=false;body.response_format={type:'json_object'};}
  }else if(p.id==='cloudflare'){body.max_tokens=aggressive?1200:1600;}
- else {body.max_tokens=p.id==='zai'?(aggressive?900:1100):(aggressive?2400:1800);if(p.id==='openrouter')body.response_format={type:'json_object'};}
+ else {body.max_tokens=p.id==='zai'?(aggressive?700:850):(aggressive?2400:1800);if(p.id==='openrouter')body.response_format={type:'json_object'};}
  const headers={authorization:'Bearer '+p.key,'content-type':'application/json'};
  if(p.id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT';}
  const serialized=JSON.stringify(body);
@@ -223,8 +223,8 @@ export async function runAureviaCollaboration({messages}){
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
  const COLLABORATION_BUDGET_MS=46000;
- const STAGE_TIMEOUTS={cloudflare:9000,zai:10500,groq:4500,openrouter:9000};
- const SYNTHESIS_TIMEOUT_MS=10500;
+ const STAGE_TIMEOUTS={cloudflare:8500,zai:12000,groq:4500,openrouter:8500};
+ const SYNTHESIS_TIMEOUT_MS=9500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
   return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
