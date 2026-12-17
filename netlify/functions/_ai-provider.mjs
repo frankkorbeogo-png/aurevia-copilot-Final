@@ -175,6 +175,7 @@ export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 
       let payload = {};
       let compactGroqRetry = false;
       let transientGeminiRetry = false;
+      let transientZaiRetry = false;
       for (let requestNo = 0; requestNo < 2; requestNo++) {
         const compact = provider.id === 'groq' && compactGroqRetry;
         const requestBody = JSON.stringify(providerRequestBody(provider, messages, temperature, max_tokens, compact));
@@ -195,6 +196,7 @@ export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 
           continue;
         }
         const geminiMessage = String(payload?.error?.message || payload?.message || bodyText);
+        const providerErrorCode = String(payload?.error?.code ?? payload?.code ?? '');
         const geminiHardQuota = /billing|daily quota|per day|per month|quota exceeded|limit:\\s*0|insufficient quota|payment required|generate.?content free tier.*limit/i.test(geminiMessage);
         const geminiTemporary = provider.id === 'gemini' &&
           (response.status === 503 ||
@@ -203,6 +205,13 @@ export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 
         if (geminiTemporary && !transientGeminiRetry && Date.now() - startedAt < TOTAL_BUDGET_MS - 5000) {
           transientGeminiRetry = true;
           await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+        const zaiTemporary = provider.id === 'zai' && response.status === 429 &&
+          ['1302', '1305'].includes(providerErrorCode);
+        if (zaiTemporary && !transientZaiRetry && Date.now() - startedAt < TOTAL_BUDGET_MS - 5000) {
+          transientZaiRetry = true;
+          await new Promise(resolve => setTimeout(resolve, providerErrorCode === '1305' ? 900 : 500));
           continue;
         }
         break;
