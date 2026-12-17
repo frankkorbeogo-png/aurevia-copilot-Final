@@ -96,22 +96,25 @@ export async function handler(event){
      let response=null,payload=null,raw='',retryCount=0,providerCode='';
      // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse Gemini lente avec une panne.
      // Deux reprises maximum pour les erreurs transitoires, avec attente progressive côté Z.AI.
-     const diagnosticStarted=Date.now(),diagnosticBudgetMs=12000;
+     const diagnosticStarted=Date.now(),diagnosticBudgetMs=20000;
      for(let attempt=0;attempt<3;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
-      if(remaining<900)break;
-      response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(remaining)});
-      raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
-      providerCode=String(payload?.error?.code??payload?.code??'');
+      if(remaining<1200)break;
+      const perAttemptTimeout=id==='gemini'?Math.min(8500,remaining-1200):Math.min(6500,remaining-1200);
+      try{
+       response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(perAttemptTimeout)});
+       raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
+       providerCode=String(payload?.error?.code??payload?.code??'');
+      }catch(error){
+       const timedOut=error?.name==='TimeoutError'||error?.name==='AbortError';
+       if(id==='gemini'&&timedOut&&attempt<1&&remaining>3500){retryCount++;await new Promise(resolve=>setTimeout(resolve,400));continue;}
+       throw error;
+      }
       const retryGemini=id==='gemini'&&response.status===503;
       const retryZai=id==='zai'&&response.status===429&&['1302','1305'].includes(providerCode);
       const retryable=retryGemini||retryZai;
       const delay=retryGemini?500:(attempt===0?1000:1800);
-      if(attempt<2&&retryable&&remaining>delay+1800){
-       retryCount++;
-       await new Promise(resolve=>setTimeout(resolve,delay));
-       continue;
-      }
+      if(attempt<2&&retryable&&remaining>delay+1800){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
       break;
      }
      if(!response)return {id,label,status:'TIMEOUT',ok:false,latencyMs:Date.now()-started,model:provider.model,retryCount,error:'Budget de diagnostic épuisé avant la réponse.'};
