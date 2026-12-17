@@ -7,6 +7,7 @@ test('diagnostic IA affiche la répartition séquentielle actuelle', async () =>
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const collaboration = await readFile(new URL('../netlify/functions/ai-collaboration.mjs', import.meta.url), 'utf8');
   const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  const analysis = await readFile(new URL('../netlify/functions/ai-analysis.mjs', import.meta.url), 'utf8');
 
   const expected = "const expected=[['cloudflare','Cloudflare · H4'],['zai','Z.AI · H1'],['groq','Groq · M30'],['openrouter','OpenRouter · M15'],['gemini','Gemini · synthèse finale']];";
   assert.ok(admin.includes(expected), 'le panneau admin doit afficher Cloudflare H4 puis Gemini en synthèse finale');
@@ -17,4 +18,12 @@ test('diagnostic IA affiche la répartition séquentielle actuelle', async () =>
   assert.doesNotMatch(collaboration, /missingData:\['Synthèse Cloudflare'\]/);
   assert.match(app, /Gemini rend la décision finale/);
   assert.doesNotMatch(app, /Cloudflare rend(?:ra)? la décision finale/);
+  assert.match(analysis, /pipeline séquentiel multi-unités H4 → H1 → M30 → M15, puis synthèse finale Gemini/);
+  assert.match(analysis, /La synthèse finale Gemini décide BUY\/SELL\/WAIT/);
+  assert.match(analysis, /provider:'AUREVIA · Gemini synthèse finale'/);
+  assert.doesNotMatch(analysis, /synthèse finale Cloudflare|synthèse finale\. Cloudflare/i);
+  assert.match(collaboration, /COLLABORATION_BUDGET_MS=42000/);
+  assert.match(collaboration, /openrouter:6500/);
+  assert.match(collaboration, /SYNTHESIS_TIMEOUT_MS=10500/);
+  assert.match(collaboration, /laterAnalystBudget=order\.slice\(stageIndex\+1\)/);
 });
