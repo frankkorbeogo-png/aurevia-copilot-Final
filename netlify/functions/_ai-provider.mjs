@@ -32,8 +32,8 @@ export function configuredAIProviders() {
     url: 'https://api.groq.com/openai/v1/chat/completions'
   });
   if (env('ZAI_API_KEY')) providers.push({
-    id: 'zai', name: 'Z.AI · GLM-4.5-Flash', key: env('ZAI_API_KEY'),
-    model: env('ZAI_MODEL') || 'glm-4.5-flash',
+    id: 'zai', name: 'Z.AI · GLM-4.7-Flash', key: env('ZAI_API_KEY'),
+    model: env('ZAI_MODEL') || 'glm-4.7-flash',
     url: env('ZAI_BASE_URL') || 'https://api.z.ai/api/paas/v4/chat/completions'
   });
   return providers;
