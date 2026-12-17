@@ -217,9 +217,9 @@ export async function runAureviaCollaboration({messages}){
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
- const COLLABORATION_BUDGET_MS=34000;
- const STAGE_TIMEOUTS={cloudflare:12000,zai:8500,groq:3300,openrouter:3300};
- const SYNTHESIS_TIMEOUT_MS=8000;
+ const COLLABORATION_BUDGET_MS=42000;
+ const STAGE_TIMEOUTS={cloudflare:9000,zai:7500,groq:4500,openrouter:6500};
+ const SYNTHESIS_TIMEOUT_MS=10500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
   return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
@@ -239,8 +239,9 @@ export async function runAureviaCollaboration({messages}){
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
   const started=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
-  const laterAnalysts=order.length-order.findIndex(([stage])=>stage===tf)-1;
-  const reservedForLater=laterAnalysts*3300+SYNTHESIS_TIMEOUT_MS+700;
+  const stageIndex=order.findIndex(([stage])=>stage===tf);
+  const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300),0);
+  const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+700;
   const timeoutMs=Math.min(STAGE_TIMEOUTS[id]||3300,remaining-reservedForLater);
   if(timeoutMs<700){providerStatus[tf]={ok:false,provider:p.name,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
   try{
