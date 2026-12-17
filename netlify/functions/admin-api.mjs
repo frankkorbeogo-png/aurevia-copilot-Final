@@ -1,5 +1,6 @@
 import {verifyBearerUser,assertActiveSession,rpc,json} from './_session-auth.mjs';
 import {deleteUserApplicationData} from './_account-deletion.mjs';
+import {configuredAIProviders} from './_ai-provider.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const env=n=>(process.env[n]||'').trim();
 async function request(url,options={}){
@@ -69,6 +70,33 @@ export async function handler(event){
    return json(200,{ok:true,users:Array.isArray(listing?.users)?listing.users:[],stats:stats||{},announcements:Array.isArray(announcements)?announcements:[],auditLog:Array.isArray(auditLog)?auditLog:[],pagination:{page,per_page:100,total:Number(listing?.total)||0,returned:Array.isArray(listing?.users)?listing.users.length:0,has_more:Boolean(listing?.has_more)}});
   }
   const action=String(body.action||'');
+  if(action==='ai_provider_diagnostics'){
+   const configured=configuredAIProviders(),byId=new Map(configured.map(provider=>[provider.id,provider]));
+   const expected=[['gemini','Gemini · H4'],['zai','Z.AI · H1'],['groq','Groq · M30'],['openrouter','OpenRouter · M15'],['cloudflare','Cloudflare · synthèse / M5']];
+   const results=await Promise.all(expected.map(async([id,label])=>{
+    const provider=byId.get(id);
+    if(!provider)return {id,label,status:'NOT_CONFIGURED',ok:false,error:'Clé ou configuration absente côté serveur.'};
+    const started=Date.now();
+    try{
+     const headers={authorization:'Bearer '+provider.key,'content-type':'application/json'};
+     if(id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT · Diagnostic IA';}
+     const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify({model:provider.model,temperature:0,max_tokens:100,stream:false,messages:[{role:'system',content:'Réponds uniquement avec un objet JSON valide. Aucun texte autour.'},{role:'user',content:'Retourne exactement {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}]}),signal:AbortSignal.timeout(6500)});
+     const raw=await response.text();let payload=null;try{payload=JSON.parse(raw);}catch{}
+     if(!response.ok){
+      const status=response.status,error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur.':'Requête refusée par le fournisseur.';
+      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,latencyMs:Date.now()-started,model:provider.model,error};
+     }
+     const content=payload?.choices?.[0]?.message?.content;let parsed=null;
+     try{parsed=JSON.parse(String(content||'').replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,''));}catch{}
+     const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
+     return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
+    }catch(error){
+     const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
+     return {id,label,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
+    }
+   }));
+   return json(200,{ok:true,checkedAt:new Date().toISOString(),results});
+  }
   if(action==='telegram_bot_check'){
    const token=env('TELEGRAM_BOT_TOKEN'),secret=env('TELEGRAM_WEBHOOK_SECRET');
    if(!token)return json(200,{ok:false,valid:false,status:'not_configured',message:'TELEGRAM_BOT_TOKEN absent côté serveur.'});
