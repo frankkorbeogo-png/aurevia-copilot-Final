@@ -139,7 +139,7 @@ function providerRequestBody(provider, messages, temperature, max_tokens, compac
       body.include_reasoning = false;
       body.response_format = { type: 'json_object' };
     }
-  } else body.max_tokens = providerOutputLimit;
+  } else { body.max_tokens = providerOutputLimit; if (provider.id === 'zai' || provider.id === 'openrouter') body.response_format = { type: 'json_object' }; }
   return body;
 }
 
