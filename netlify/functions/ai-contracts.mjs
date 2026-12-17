@@ -5,11 +5,14 @@ export function validateAnalystReport(report, expectedTimeframe) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     throw Object.assign(new Error(expectedTimeframe + ' : rapport IA absent ou invalide.'), { code: 'INVALID_ANALYST_REPORT' });
   }
-  const timeframe = String(report.timeframe || expectedTimeframe).toUpperCase();
+  const timeframe = String(report.timeframe || '').toUpperCase();
+  if (!timeframe) {
+    throw Object.assign(new Error(expectedTimeframe + ' : timeframe absent du rapport IA.'), { code: 'ANALYST_TIMEFRAME_MISSING' });
+  }
   if (timeframe !== expectedTimeframe) {
     throw Object.assign(new Error(expectedTimeframe + ' : timeframe incohérent dans le rapport IA.'), { code: 'ANALYST_TIMEFRAME_MISMATCH' });
   }
-  const decision = String(report.decision || 'WAIT').toUpperCase();
+  const decision = String(report.decision || '').toUpperCase();
   if (!DIRECTIONS.has(decision)) {
     throw Object.assign(new Error(expectedTimeframe + ' : décision IA non reconnue.'), { code: 'INVALID_ANALYST_DECISION' });
   }
@@ -18,9 +21,25 @@ export function validateAnalystReport(report, expectedTimeframe) {
     throw Object.assign(new Error(expectedTimeframe + ' : résumé IA manquant.'), { code: 'ANALYST_REPORT_INCOMPLETE' });
   }
   const scenarios = report.scenarios && typeof report.scenarios === 'object' ? report.scenarios : {};
+  if (expectedTimeframe === 'M15' && decision !== 'WAIT') {
+    const scenario = scenarios[decision.toLowerCase()] ?? report[decision.toLowerCase()] ?? null;
+    const zone = scenario?.entryZone || {};
+    const low = Number(zone.low), high = Number(zone.high), entry = Number(scenario?.entry);
+    const stop = Number(scenario?.stopLoss);
+    const targets = Array.isArray(scenario?.takeProfits) ? scenario.takeProfits.map(Number) : [];
+    const valid = String(scenario?.direction || '').toUpperCase() === decision &&
+      [low, high, entry, stop].every(Number.isFinite) && low > 0 && high >= low &&
+      entry >= low && entry <= high && targets.length > 0 && targets.every(Number.isFinite) &&
+      (decision === 'BUY' ? stop < entry && targets.every(value => value > entry) : stop > entry && targets.every(value => value < entry)) &&
+      String(scenario?.invalidation || '').trim().length > 0;
+    if (!valid) throw Object.assign(new Error('M15 : scénario directionnel incomplet ou niveaux incohérents.'), { code: 'M15_SCENARIO_INVALID' });
+  }
   const selectedScenario = ['BUY','SELL','WAIT'].includes(String(report.selectedScenario || '').toUpperCase())
     ? String(report.selectedScenario).toUpperCase()
     : decision;
+  if (expectedTimeframe === 'M15' && selectedScenario !== decision) {
+    throw Object.assign(new Error('M15 : scénario sélectionné différent de la décision annoncée.'), { code: 'M15_SCENARIO_DECISION_MISMATCH' });
+  }
   const score = Number(report.confidenceScore);
   return {
     ...report,
