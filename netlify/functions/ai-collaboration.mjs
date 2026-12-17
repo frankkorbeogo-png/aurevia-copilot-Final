@@ -152,13 +152,14 @@ async function ask(p,messages,timeout=18000,options={}){
    const remaining=timeout-(Date.now()-started);
    if(remaining<1500)break;
    const isGemini=p.id==='gemini';
-   const requestTimeout=isGemini?Math.min(7500,remaining-(attempt===0?4500:0)):remaining;
+   const isOpenRouter=p.id==='openrouter';
+   const requestTimeout=isGemini?Math.min(7500,remaining-(attempt===0?4500:0)):isOpenRouter?Math.min(5500,remaining-(attempt===0?1800:0)):remaining;
    try{
     r=await fetch(p.url,{method:'POST',headers,body:serialized,signal:AbortSignal.timeout(requestTimeout)});
     responseText=await r.text();j={};try{j=JSON.parse(responseText);}catch{}
    }catch(error){
     const timedOut=error?.name==='TimeoutError'||error?.name==='AbortError'||error?.cause?.code==='ETIMEDOUT';
-    if(isGemini&&timedOut&&attempt===0&&remaining>requestTimeout+1800){
+    if((isGemini||isOpenRouter)&&timedOut&&attempt===0&&remaining>requestTimeout+1500){
      retryCount++;
      await new Promise(resolve=>setTimeout(resolve,350));
      continue;
@@ -166,11 +167,15 @@ async function ask(p,messages,timeout=18000,options={}){
     throw error;
    }
    const providerCode=String(j?.error?.code??j?.code??'');
-   const retryableGemini=isGemini&&(r.status===503||(r.status===429&&/RESOURCE_EXHAUSTED|high demand|overloaded/i.test(String(j?.error?.message||responseText))));
+   const providerMessage=String(j?.error?.message||j?.message||responseText);
+   const geminiHardQuota=/billing|daily quota|per day|per month|quota exceeded|limit:\\s*0|insufficient quota|payment required/i.test(providerMessage);
+   const retryableGemini=isGemini&&(r.status===503||(r.status===429&&!geminiHardQuota&&/RESOURCE_EXHAUSTED|high demand|overloaded|rate.?limit|temporarily unavailable|try again/i.test(providerMessage)));
    const retryableZai=p.id==='zai'&&r.status===429&&['1302','1305'].includes(providerCode);
-   const retryable=retryableGemini||retryableZai;
+   const openRouterHardQuota=/insufficient credits|no credits|credit balance|payment required|quota exceeded|billing/i.test(providerMessage);
+   const retryableOpenRouter=isOpenRouter&&([408,425,500,502,503,504].includes(r.status)||(r.status===429&&!openRouterHardQuota&&(/rate.?limit|temporarily|try again|too many requests/i.test(providerMessage)||Number(r.headers.get('retry-after'))>0)));
+   const retryable=retryableGemini||retryableZai||retryableOpenRouter;
    const retryAfter=Number(r.headers.get('retry-after'));
-   const delay=retryableGemini?500:(Number.isFinite(retryAfter)&&retryAfter>0?Math.min(2500,retryAfter*1000):(attempt===0?1500:2500));
+   const delay=retryableGemini?500:(Number.isFinite(retryAfter)&&retryAfter>0?Math.min(1800,retryAfter*1000):350);
    if(attempt<maxAttempts-1&&retryable&&remaining>delay+1500){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
    break;
   }
