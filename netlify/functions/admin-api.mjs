@@ -72,7 +72,7 @@ export async function handler(event){
   const action=String(body.action||'');
   if(action==='ai_provider_diagnostics'){
    const configured=configuredAIProviders(),byId=new Map(configured.map(provider=>[provider.id,provider]));
-   const expected=[['gemini','Gemini · H4'],['zai','Z.AI · H1'],['groq','Groq · M30'],['openrouter','OpenRouter · M15'],['cloudflare','Cloudflare · synthèse / M5']];
+   const expected=[['cloudflare','Cloudflare · H4'],['zai','Z.AI · H1'],['groq','Groq · M30'],['openrouter','OpenRouter · M15'],['gemini','Gemini · synthèse finale']];
    const results=await Promise.all(expected.map(async([id,label])=>{
     const provider=byId.get(id);
     if(!provider)return {id,label,status:'NOT_CONFIGURED',ok:false,error:'Clé ou configuration absente côté serveur.'};
