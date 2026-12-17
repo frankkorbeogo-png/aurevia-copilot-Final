@@ -89,7 +89,7 @@ export async function handler(event){
        diagnosticBody.include_reasoning=false;
        diagnosticBody.response_format={type:'json_object'};
       }
-     }else diagnosticBody.max_tokens=256;
+      }else {diagnosticBody.max_tokens=256;if(id==='zai')diagnosticBody.response_format={type:'json_object'};}
      // Diagnostic indépendant, mais même politique de reprise bornée que le moteur :
      // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
      // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
@@ -126,12 +126,16 @@ export async function handler(event){
       const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429&&id==='gemini'?'Quota ou limite Gemini atteint (HTTP 429) : vérifier la consommation, la facturation et les limites du modèle.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
       return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,retryCount,latencyMs:Date.now()-started,model:provider.model,error};
      }
-     const rawContent=payload?.choices?.[0]?.message?.content;
-     const content=typeof rawContent==='string'?rawContent:Array.isArray(rawContent)?rawContent.map(part=>typeof part==='string'?part:(part?.text||'')).join('\\n'):'';
-     let parsed=null;
-     try{let text=String(content||'').trim();if(text.startsWith('```'))text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');parsed=JSON.parse(text);}catch{}
-     const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
-     return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
+      const message=payload?.choices?.[0]?.message||{};
+      const extractText=value=>typeof value==='string'?value:Array.isArray(value)?value.map(part=>typeof part==='string'?part:extractText(part?.text??part?.content??'')).filter(Boolean).join('\\n'):value&&typeof value==='object'?extractText(value.text??value.content??''):'';
+      const content=[extractText(message.content),extractText(message.reasoning),extractText(message.reasoning_details),extractText(payload?.output_text)].filter(Boolean).join('\\n').trim();
+      let parsed=null,parseMode='direct';
+      const candidates=[content.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')];
+      const firstBrace=content.indexOf('{'),lastBrace=content.lastIndexOf('}');
+      if(firstBrace>=0&&lastBrace>firstBrace)candidates.push(content.slice(firstBrace,lastBrace+1));
+      for(let index=0;index<candidates.length&&!parsed;index++){try{parsed=JSON.parse(candidates[index]);parseMode=index===0?'direct':'embedded_json';}catch{}}
+      const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
+      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,parseMode,contentLength:content.length,finishReason:payload?.choices?.[0]?.finish_reason||null,error:valid?null:'Le fournisseur répond, mais son contenu ne contient pas le JSON de diagnostic attendu.'};
     }catch(error){
      const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
      return {id,label,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
