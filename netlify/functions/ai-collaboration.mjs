@@ -147,19 +147,17 @@ async function ask(p,messages,timeout=18000,options={}){
  const started=Date.now();
  let r,j={},responseText='',retryCount=0;
  try{
-  for(let attempt=0;attempt<2;attempt++){
+  for(let attempt=0;attempt<(p.id==='zai'?3:2);attempt++){
    const remaining=timeout-(Date.now()-started);
-   if(remaining<900)break;
+   if(remaining<1200)break;
    r=await fetch(p.url,{method:'POST',headers,body:serialized,signal:AbortSignal.timeout(remaining)});
    responseText=await r.text();j={};try{j=JSON.parse(responseText);}catch{}
    const providerCode=String(j?.error?.code??j?.code??'');
    const retryableGemini=p.id==='gemini'&&r.status===503;
    const retryableZai=p.id==='zai'&&r.status===429&&['1302','1305'].includes(providerCode);
-   if(attempt===0&&(retryableGemini||retryableZai)&&remaining>1800){
-    retryCount=1;
-    await new Promise(resolve=>setTimeout(resolve,retryableGemini?500:750));
-    continue;
-   }
+   const retryable=retryableGemini||retryableZai;
+   const delay=retryableGemini?500:(attempt===0?1000:1800);
+   if(attempt<(p.id==='zai'?2:1)&&retryable&&remaining>delay+1500){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
    break;
   }
  }catch(e){
@@ -205,8 +203,8 @@ export async function runAureviaCollaboration({messages}){
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
- const COLLABORATION_BUDGET_MS=27000;
- const STAGE_TIMEOUTS={gemini:10000,zai:5000,groq:3300,openrouter:3300};
+ const COLLABORATION_BUDGET_MS=30000;
+ const STAGE_TIMEOUTS={gemini:10000,zai:7000,groq:3300,openrouter:3300};
  const SYNTHESIS_TIMEOUT_MS=5500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
