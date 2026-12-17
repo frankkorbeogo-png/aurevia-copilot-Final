@@ -80,13 +80,25 @@ export async function handler(event){
     try{
      const headers={authorization:'Bearer '+provider.key,'content-type':'application/json'};
      if(id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT · Diagnostic IA';}
-     const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify({model:provider.model,temperature:0,max_tokens:100,stream:false,messages:[{role:'system',content:'Réponds uniquement avec un objet JSON valide. Aucun texte autour.'},{role:'user',content:'Retourne exactement {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}]}),signal:AbortSignal.timeout(6500)});
+     const diagnosticMessages=[{role:'system',content:'Réponds uniquement avec un objet JSON valide. Aucun texte autour.'},{role:'user',content:'Retourne exactement {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}];
+     const diagnosticBody={model:provider.model,temperature:0,stream:false,messages:diagnosticMessages};
+     if(id==='groq'){
+      diagnosticBody.max_completion_tokens=256;
+      if(provider.model.startsWith('openai/gpt-oss-')){
+       diagnosticBody.reasoning_effort='low';
+       diagnosticBody.include_reasoning=false;
+       diagnosticBody.response_format={type:'json_object'};
+      }
+     }else diagnosticBody.max_tokens=256;
+     const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(6500)});
      const raw=await response.text();let payload=null;try{payload=JSON.parse(raw);}catch{}
      if(!response.ok){
       const status=response.status,error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur.':'Requête refusée par le fournisseur.';
       return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,latencyMs:Date.now()-started,model:provider.model,error};
      }
-     const content=payload?.choices?.[0]?.message?.content;let parsed=null;
+     const rawContent=payload?.choices?.[0]?.message?.content;
+     const content=typeof rawContent==='string'?rawContent:Array.isArray(rawContent)?rawContent.map(part=>typeof part==='string'?part:(part?.text||'')).join('\\n'):'';
+     let parsed=null;
      try{let text=String(content||'').trim();if(text.startsWith('```'))text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');parsed=JSON.parse(text);}catch{}
      const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
