@@ -93,8 +93,9 @@ export async function handler(event){
      const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(6500)});
      const raw=await response.text();let payload=null;try{payload=JSON.parse(raw);}catch{}
      if(!response.ok){
-      const status=response.status,error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur.':'Requête refusée par le fournisseur.';
-      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,latencyMs:Date.now()-started,model:provider.model,error};
+      const status=response.status,providerCode=String(payload?.error?.code??payload?.code??'');
+      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302).':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305).':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur.':'Requête refusée par le fournisseur.';
+      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,latencyMs:Date.now()-started,model:provider.model,error};
      }
      const rawContent=payload?.choices?.[0]?.message?.content;
      const content=typeof rawContent==='string'?rawContent:Array.isArray(rawContent)?rawContent.map(part=>typeof part==='string'?part:(part?.text||'')).join('\\n'):'';
