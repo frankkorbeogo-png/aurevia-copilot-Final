@@ -87,7 +87,7 @@ export async function handler(event){
       return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,latencyMs:Date.now()-started,model:provider.model,error};
      }
      const content=payload?.choices?.[0]?.message?.content;let parsed=null;
-     try{parsed=JSON.parse(String(content||'').replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,''));}catch{}
+     try{let text=String(content||'').trim();if(text.startsWith('```'))text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');parsed=JSON.parse(text);}catch{}
      const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
     }catch(error){
