@@ -20,7 +20,10 @@ test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien hist
  assert.match(source,/timeframe:"M30"/);assert.match(source,/decisionTimeframe:'M30'/);assert.match(source,/336 chronological M30 OHLC candles/);
  assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
  assert.doesNotMatch(source,/tf==='M15'\?250:30/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
- assert.match(source,/STAGE_TIMEOUTS=\{gemini:8500,zai:3300,groq:3300,openrouter:3300\}/);
+ assert.match(source,/COLLABORATION_BUDGET_MS=34000/);
+ assert.match(source,/STAGE_TIMEOUTS=\{gemini:12000,zai:8500,groq:3300,openrouter:3300\}/);
+ assert.match(source,/timedOut&&attempt===0/);
+ assert.match(source,/retry-after/);
  assert.doesNotMatch(source,/Math\.min\(4200/);
  assert.match(source,/reservedForLater/);
 });
