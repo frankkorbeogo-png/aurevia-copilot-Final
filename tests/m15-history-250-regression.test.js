@@ -21,7 +21,10 @@ test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien hist
  assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
  assert.doesNotMatch(source,/tf==='M15'\?250:30/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
  assert.match(source,/COLLABORATION_BUDGET_MS=34000/);
- assert.match(source,/STAGE_TIMEOUTS=\{gemini:12000,zai:8500,groq:3300,openrouter:3300\}/);
+ assert.match(source,/STAGE_TIMEOUTS=\{cloudflare:12000,zai:8500,groq:3300,openrouter:3300\}/);
+ assert.match(source,/const order=\[\['H4','cloudflare'\],\['H1','zai'\],\['M30','groq'\],\['M15','openrouter'\]\]/);
+ assert.match(source,/finalReport=await ask\(gemini/);
+ assert.match(source,/SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS/);
  assert.match(source,/timedOut&&attempt===0/);
  assert.match(source,/retry-after/);
  assert.doesNotMatch(source,/Math\.min\(4200/);
