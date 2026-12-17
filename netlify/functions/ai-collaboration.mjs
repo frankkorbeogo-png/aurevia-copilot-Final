@@ -153,7 +153,7 @@ async function ask(p,messages,timeout=18000,options={}){
    if(remaining<1500)break;
    const isGemini=p.id==='gemini';
    const isOpenRouter=p.id==='openrouter';
-   const requestTimeout=isGemini?Math.min(7500,remaining-(attempt===0?4500:0)):isOpenRouter?Math.min(5500,remaining-(attempt===0?1800:0)):remaining;
+   const requestTimeout=isGemini?Math.max(700,Math.min(7500,remaining-(attempt===0?4500:0))):isOpenRouter?Math.max(700,Math.min(5500,remaining-(attempt===0?1800:0))):remaining;
    try{
     r=await fetch(p.url,{method:'POST',headers,body:serialized,signal:AbortSignal.timeout(requestTimeout)});
     responseText=await r.text();j={};try{j=JSON.parse(responseText);}catch{}
