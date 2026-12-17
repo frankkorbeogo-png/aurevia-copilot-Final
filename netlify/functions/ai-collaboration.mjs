@@ -140,7 +140,7 @@ async function ask(p,messages,timeout=18000,options={}){
   body.max_completion_tokens=aggressive?2200:1800;
   if(p.model.startsWith('openai/gpt-oss-')){body.reasoning_effort='low';body.include_reasoning=false;body.response_format={type:'json_object'};}
  }else if(p.id==='cloudflare'){body.max_tokens=aggressive?1200:1600;}
- else {body.max_tokens=p.id==='zai'?(aggressive?700:850):(aggressive?2400:1800);if(p.id==='openrouter')body.response_format={type:'json_object'};}
+ else {body.max_tokens=p.id==='zai'?(aggressive?500:650):(aggressive?2400:1800);if(p.id==='openrouter')body.response_format={type:'json_object'};}
  const headers={authorization:'Bearer '+p.key,'content-type':'application/json'};
  if(p.id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT';}
  const serialized=JSON.stringify(body);
@@ -183,7 +183,7 @@ async function ask(p,messages,timeout=18000,options={}){
   const causeCode=String(e?.cause?.code||e?.cause?.errno||'').slice(0,80)||null;
   const errorName=String(e?.name||'Error').slice(0,80);
   const timedOut=errorName==='TimeoutError'||errorName==='AbortError'||causeCode==='ETIMEDOUT';
-  const networkDiagnostics={kind:timedOut?'TIMEOUT':'NETWORK_FAILURE',errorName,causeCode,elapsedMs:Date.now()-started,timeoutMs:timeout};
+  const networkDiagnostics={kind:timedOut?'TIMEOUT':'NETWORK_FAILURE',errorName,causeCode,elapsedMs:Date.now()-started,timeoutMs:timeout,requestBytes:Buffer.byteLength(serialized,'utf8'),model:p.model,endpointHost:(()=>{try{return new URL(p.url).host;}catch{return 'unknown';}})()};
   throw Object.assign(new Error(p.name+' '+(timedOut?'délai dépassé':'erreur réseau')+(causeCode?' ('+causeCode+')':'')),{code:timedOut?'PROVIDER_TIMEOUT':'PROVIDER_NETWORK_ERROR',networkDiagnostics});
  }
  if(!r){throw Object.assign(new Error(p.name+' : budget insuffisant pour une tentative fournisseur.'),{code:'PROVIDER_RETRY_BUDGET_EXHAUSTED'});}
@@ -240,7 +240,14 @@ export async function runAureviaCollaboration({messages}){
  const run=async(tf,id,prior)=>{
   const p=ps[id];
   if(!p){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur non configuré'};return null;}
-  const payload={instrument:market.instrument,timeframe:tf,history:compactFrame(tf),previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
+  const framePayload=compactFrame(tf);
+  // Z.AI Flash is the latency bottleneck: retain the computed full-history indicators/structure,
+  // but send only the latest 96 H1 candles to reduce prompt size without changing M15's 500-candle input.
+  if(tf==='H1'&&id==='zai'&&Array.isArray(framePayload.candles)&&framePayload.candles.length>96){
+   framePayload.sentCandleCount=96;
+   framePayload.candles=framePayload.candles.slice(-96);
+  }
+  const payload={instrument:market.instrument,timeframe:tf,history:framePayload,previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
   const started=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
