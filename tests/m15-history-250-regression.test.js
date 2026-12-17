@@ -29,5 +29,6 @@ test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien hist
  assert.match(source,/timedOut&&attempt===0/);
  assert.match(source,/retry-after/);
  assert.doesNotMatch(source,/Math\.min\(4200/);
- assert.match(source,/laterAnalystBudget=order\.slice\(stageIndex\+1\)/);\n assert.match(source,/reservedForLater=laterAnalystBudget\+SYNTHESIS_TIMEOUT_MS\+700/);
+ assert.match(source,/laterAnalystBudget=order\.slice\(stageIndex\+1\)/);
+ assert.match(source,/reservedForLater=laterAnalystBudget\+SYNTHESIS_TIMEOUT_MS\+700/);
 });
