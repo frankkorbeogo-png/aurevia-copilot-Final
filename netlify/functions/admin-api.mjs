@@ -80,7 +80,7 @@ export async function handler(event){
     try{
      const headers={authorization:'Bearer '+provider.key,'content-type':'application/json'};
      if(id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT · Diagnostic IA';}
-     const diagnosticMessages=[{role:'system',content:'Réponds uniquement avec un objet JSON valide. Aucun texte autour.'},{role:'user',content:'Retourne exactement {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}];
+     const diagnosticMessages=[{role:'system',content:'Tu es un endpoint de diagnostic. Réponds avec exactement un objet JSON, sans raisonnement, sans Markdown et sans texte avant ou après.'},{role:'user',content:'Réponds exactement avec cet objet : {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}];
      const diagnosticBody={model:provider.model,temperature:0,stream:false,messages:diagnosticMessages};
      if(id==='groq'){
       diagnosticBody.max_completion_tokens=256;
@@ -89,7 +89,7 @@ export async function handler(event){
        diagnosticBody.include_reasoning=false;
        diagnosticBody.response_format={type:'json_object'};
       }
-      }else {diagnosticBody.max_tokens=256;if(id==='zai')diagnosticBody.response_format={type:'json_object'};}
+      }else {diagnosticBody.max_tokens=256;if(id==='zai'||id==='openrouter')diagnosticBody.response_format={type:'json_object'};}
      // Diagnostic indépendant, mais même politique de reprise bornée que le moteur :
      // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
      // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
@@ -126,16 +126,16 @@ export async function handler(event){
       const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429&&id==='gemini'?'Quota ou limite Gemini atteint (HTTP 429) : vérifier la consommation, la facturation et les limites du modèle.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
       return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,retryCount,latencyMs:Date.now()-started,model:provider.model,error};
      }
-      const message=payload?.choices?.[0]?.message||{};
-      const extractText=value=>typeof value==='string'?value:Array.isArray(value)?value.map(part=>typeof part==='string'?part:extractText(part?.text??part?.content??'')).filter(Boolean).join('\\n'):value&&typeof value==='object'?extractText(value.text??value.content??''):'';
-      const content=[extractText(message.content),extractText(message.reasoning),extractText(message.reasoning_details),extractText(payload?.output_text)].filter(Boolean).join('\\n').trim();
+      const message=payload?.choices?.[0]?.message||{},choice=payload?.choices?.[0]||{};
+      const extractText=value=>typeof value==='string'?value:Array.isArray(value)?value.map(part=>typeof part==='string'?part:extractText(part?.text??part?.content??part?.summary??'')).filter(Boolean).join('\n'):value&&typeof value==='object'?extractText(value.text??value.content??value.summary??''):'';
+      const content=[extractText(message.content),extractText(choice.text),extractText(message.reasoning),extractText(message.reasoning_details),extractText(message.analysis),extractText(payload?.output_text),extractText(payload?.output)].filter(Boolean).join('\n').trim();
       let parsed=null,parseMode='direct';
-      const candidates=[content.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')];
-      const firstBrace=content.indexOf('{'),lastBrace=content.lastIndexOf('}');
-      if(firstBrace>=0&&lastBrace>firstBrace)candidates.push(content.slice(firstBrace,lastBrace+1));
+      const clean=content.replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+      const candidates=[clean],firstBrace=clean.indexOf('{'),lastBrace=clean.lastIndexOf('}');
+      if(firstBrace>=0&&lastBrace>firstBrace&&clean.slice(firstBrace,lastBrace+1)!==clean)candidates.push(clean.slice(firstBrace,lastBrace+1));
       for(let index=0;index<candidates.length&&!parsed;index++){try{parsed=JSON.parse(candidates[index]);parseMode=index===0?'direct':'embedded_json';}catch{}}
       const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
-      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,parseMode,contentLength:content.length,finishReason:payload?.choices?.[0]?.finish_reason||null,error:valid?null:'Le fournisseur répond, mais son contenu ne contient pas le JSON de diagnostic attendu.'};
+      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,parseMode,contentLength:content.length,finishReason:choice.finish_reason||null,error:valid?null:content?'Le fournisseur répond, mais le JSON de diagnostic attendu est absent ou invalide.':'Le fournisseur répond sans contenu textuel exploitable.'};
     }catch(error){
      const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
      return {id,label,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
