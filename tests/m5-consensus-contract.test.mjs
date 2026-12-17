@@ -23,7 +23,7 @@ test('M5 refuse un désaccord de prix entre Groq et OpenRouter',()=>{
 test('M5 refuse un prix hors de la zone M15 ou incohérent avec SL/TP1',()=>{
  const outside=validateM5AIConsensus({scenario,lead:{...lead,entryPrice:211,entryZoneLow:210,entryZoneHigh:212},review,audit,atr:2});
  assert.equal(outside.confirmed,false);
- const beyondTarget=validateM5AIConsensus({scenario,lead:{...lead,entryPrice:221,entryZoneLow:220,entryZoneHigh:222},review:{...review,entryPrice:221},audit,atr:2});
+ const beyondTarget=validateM5AIConsensus({scenario:{...scenario,takeProfits:[206,230]},lead:{...lead,entryPrice:207,entryZoneLow:206.5,entryZoneHigh:207.5},review:{...review,entryPrice:207.1},audit,atr:2});
  assert.equal(beyondTarget.confirmed,false);
 });
 
