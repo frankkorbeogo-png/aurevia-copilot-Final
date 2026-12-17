@@ -101,7 +101,7 @@ export async function handler(event){
      for(let attempt=0;attempt<maxDiagnosticAttempts;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
       if(remaining<1500)break;
-      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(id==='zai'?8500:id==='openrouter'?9500:6500,remaining-1200);
+      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(id==='zai'?12000:id==='openrouter'?9500:6500,remaining-1200);
       try{
        response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(perAttemptTimeout)});
        raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
