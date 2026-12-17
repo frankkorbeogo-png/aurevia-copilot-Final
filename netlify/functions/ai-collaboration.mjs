@@ -122,8 +122,12 @@ export function compactRoleMessages(messages,role,aggressive=false){
 }
 function safeProviderError(status,payload){
  const raw=String(payload?.error?.message||payload?.message||'').replace(/[\\r\\n\\t]+/g,' ').replace(/Bearer\\s+\\S+/gi,'Bearer [masqué]').slice(0,140);
+ const providerCode=String(payload?.error?.code??payload?.code??'');
  if(status===413)return 'Requête trop volumineuse (HTTP 413)';
- if(status===429)return 'Limite ou quota fournisseur atteint (HTTP 429)';
+ if(status===429&&providerCode==='1113')return 'Quota ou solde Z.AI épuisé : vérifier la facturation et les limites du compte.';
+ if(status===429&&providerCode==='1302')return 'Limite de fréquence Z.AI atteinte (1302) : nouvelle tentative espacée.';
+ if(status===429&&providerCode==='1305')return 'Service Z.AI temporairement surchargé (1305) : nouvelle tentative espacée.';
+ if(status===429)return 'Limite ou quota fournisseur atteint (HTTP 429)'+(raw?' : '+raw:'');
  if(status===401||status===403)return 'Authentification ou permission refusée (HTTP '+status+')';
  if(status>=500)return 'Erreur temporaire du fournisseur (HTTP '+status+')';
  return 'Requête refusée (HTTP '+status+')'+(raw?' : '+raw:'');
@@ -136,14 +140,28 @@ async function ask(p,messages,timeout=18000,options={}){
   body.max_completion_tokens=aggressive?2200:1800;
   if(p.model.startsWith('openai/gpt-oss-')){body.reasoning_effort='low';body.include_reasoning=false;body.response_format={type:'json_object'};}
  }else if(p.id==='cloudflare'){body.max_tokens=aggressive?1200:1600;}
- else {body.max_tokens=aggressive?2400:1800;if(p.id==='openrouter')body.response_format={type:'json_object'};}
+ else {body.max_tokens=p.id==='zai'?(aggressive?900:1100):(aggressive?2400:1800);if(p.id==='openrouter')body.response_format={type:'json_object'};}
  const headers={authorization:'Bearer '+p.key,'content-type':'application/json'};
  if(p.id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT';}
  const serialized=JSON.stringify(body);
  const started=Date.now();
- let r;
+ let r,j={},responseText='',retryCount=0;
  try{
-  r=await fetch(p.url,{method:'POST',headers,body:serialized,signal:AbortSignal.timeout(timeout)});
+  for(let attempt=0;attempt<2;attempt++){
+   const remaining=timeout-(Date.now()-started);
+   if(remaining<900)break;
+   r=await fetch(p.url,{method:'POST',headers,body:serialized,signal:AbortSignal.timeout(remaining)});
+   responseText=await r.text();j={};try{j=JSON.parse(responseText);}catch{}
+   const providerCode=String(j?.error?.code??j?.code??'');
+   const retryableGemini=p.id==='gemini'&&r.status===503;
+   const retryableZai=p.id==='zai'&&r.status===429&&['1302','1305'].includes(providerCode);
+   if(attempt===0&&(retryableGemini||retryableZai)&&remaining>1800){
+    retryCount=1;
+    await new Promise(resolve=>setTimeout(resolve,retryableGemini?500:750));
+    continue;
+   }
+   break;
+  }
  }catch(e){
   const causeCode=String(e?.cause?.code||e?.cause?.errno||'').slice(0,80)||null;
   const errorName=String(e?.name||'Error').slice(0,80);
@@ -151,10 +169,9 @@ async function ask(p,messages,timeout=18000,options={}){
   const networkDiagnostics={kind:timedOut?'TIMEOUT':'NETWORK_FAILURE',errorName,causeCode,elapsedMs:Date.now()-started,timeoutMs:timeout};
   throw Object.assign(new Error(p.name+' '+(timedOut?'délai dépassé':'erreur réseau')+(causeCode?' ('+causeCode+')':'')),{code:timedOut?'PROVIDER_TIMEOUT':'PROVIDER_NETWORK_ERROR',networkDiagnostics});
  }
- const responseText=await r.text();
- let j={};try{j=JSON.parse(responseText);}catch{}
+ if(!r){throw Object.assign(new Error(p.name+' : budget insuffisant pour une tentative fournisseur.'),{code:'PROVIDER_RETRY_BUDGET_EXHAUSTED'});}
  const usage=j?.usage&&typeof j.usage==='object'?{promptTokens:Number.isFinite(Number(j.usage.prompt_tokens))?Number(j.usage.prompt_tokens):null,completionTokens:Number.isFinite(Number(j.usage.completion_tokens))?Number(j.usage.completion_tokens):null,totalTokens:Number.isFinite(Number(j.usage.total_tokens))?Number(j.usage.total_tokens):null}:null;
- const diagnostics={requestBytes:Buffer.byteLength(serialized,'utf8'),responseBytes:Buffer.byteLength(responseText,'utf8'),httpStatus:r.status,contentType:r.headers.get('content-type')||null,latencyMs:Date.now()-started,compacted:aggressive,responseIsJson:Boolean(responseText.trim().startsWith('{')||responseText.trim().startsWith('[')),usage};
+ const diagnostics={requestBytes:Buffer.byteLength(serialized,'utf8'),responseBytes:Buffer.byteLength(responseText,'utf8'),httpStatus:r.status,providerErrorCode:String(j?.error?.code??j?.code??'')||null,retryCount,contentType:r.headers.get('content-type')||null,latencyMs:Date.now()-started,compacted:aggressive,responseIsJson:Boolean(responseText.trim().startsWith('{')||responseText.trim().startsWith('[')),usage};
  if(!r.ok)throw Object.assign(new Error(safeProviderError(r.status,j)),{providerStatus:r.status,diagnostics});
  if(!diagnostics.responseIsJson)throw Object.assign(new Error(p.name+' réponse HTTP non JSON'),{code:'NON_JSON_PROVIDER_RESPONSE',diagnostics});
  const choice=j?.choices?.[0],message=choice?.message;
