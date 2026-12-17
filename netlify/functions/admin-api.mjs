@@ -94,8 +94,10 @@ export async function handler(event){
      // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
      // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
      let response=null,payload=null,raw='',retryCount=0,providerCode='';
-     const diagnosticStarted=Date.now(),diagnosticBudgetMs=6500;
-     for(let attempt=0;attempt<2;attempt++){
+     // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse Gemini lente avec une panne.
+     // Deux reprises maximum pour les erreurs transitoires, avec attente progressive côté Z.AI.
+     const diagnosticStarted=Date.now(),diagnosticBudgetMs=12000;
+     for(let attempt=0;attempt<3;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
       if(remaining<900)break;
       response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(remaining)});
@@ -103,9 +105,11 @@ export async function handler(event){
       providerCode=String(payload?.error?.code??payload?.code??'');
       const retryGemini=id==='gemini'&&response.status===503;
       const retryZai=id==='zai'&&response.status===429&&['1302','1305'].includes(providerCode);
-      if(attempt===0&&(retryGemini||retryZai)&&remaining>1800){
-       retryCount=1;
-       await new Promise(resolve=>setTimeout(resolve,retryGemini?500:750));
+      const retryable=retryGemini||retryZai;
+      const delay=retryGemini?500:(attempt===0?1000:1800);
+      if(attempt<2&&retryable&&remaining>delay+1800){
+       retryCount++;
+       await new Promise(resolve=>setTimeout(resolve,delay));
        continue;
       }
       break;
