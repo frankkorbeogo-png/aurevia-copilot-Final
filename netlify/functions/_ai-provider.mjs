@@ -40,10 +40,11 @@ export function configuredAIProviders() {
 }
 
 function parseModelJson(content) {
-  const raw = String(content || '').trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '');
-  return JSON.parse(raw);
+  const raw=String(content||'').trim().replace(/^\\uFEFF/,'').replace(/^```(?:json)?\\s*/i,'').replace(/\\s*```$/,'').trim();
+  const candidates=[raw],firstBrace=raw.indexOf('{'),lastBrace=raw.lastIndexOf('}');
+  if(firstBrace>=0&&lastBrace>firstBrace&&raw.slice(firstBrace,lastBrace+1)!==raw)candidates.push(raw.slice(firstBrace,lastBrace+1));
+  for(const candidate of candidates){try{return JSON.parse(candidate);}catch{}}
+  throw new Error('Réponse JSON inexploitable.');
 }
 
 function safeIssue(status, bodyText, payload) {
@@ -230,12 +231,9 @@ export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 
       }
 
       const message = payload?.choices?.[0]?.message;
-      const rawContent = message?.content;
-      const content = typeof rawContent === 'string'
-        ? rawContent
-        : Array.isArray(rawContent)
-          ? rawContent.map(part => typeof part === 'string' ? part : (part?.text || '')).join('\\n')
-          : '';
+      const choice = payload?.choices?.[0] || {};
+      const extractText = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(part => typeof part === 'string' ? part : extractText(part?.text ?? part?.content ?? part?.summary ?? '')).filter(Boolean).join('\\n') : value && typeof value === 'object' ? extractText(value.text ?? value.content ?? value.summary ?? '') : '';
+      const content = [extractText(message?.content), extractText(choice.text), extractText(message?.reasoning), extractText(message?.reasoning_details), extractText(message?.analysis), extractText(payload?.output_text), extractText(payload?.output)].filter(Boolean).join('\\n').trim();
       if (!content.trim()) {
         const finishReason = String(payload?.choices?.[0]?.finish_reason || 'unknown');
         const attempt = {
