@@ -90,19 +90,38 @@ export async function handler(event){
        diagnosticBody.response_format={type:'json_object'};
       }
      }else diagnosticBody.max_tokens=256;
-     const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(6500)});
-     const raw=await response.text();let payload=null;try{payload=JSON.parse(raw);}catch{}
+     // Diagnostic indépendant, mais même politique de reprise bornée que le moteur :
+     // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
+     // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
+     let response=null,payload=null,raw='',retryCount=0,providerCode='';
+     const diagnosticStarted=Date.now(),diagnosticBudgetMs=6500;
+     for(let attempt=0;attempt<2;attempt++){
+      const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
+      if(remaining<900)break;
+      response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(remaining)});
+      raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
+      providerCode=String(payload?.error?.code??payload?.code??'');
+      const retryGemini=id==='gemini'&&response.status===503;
+      const retryZai=id==='zai'&&response.status===429&&['1302','1305'].includes(providerCode);
+      if(attempt===0&&(retryGemini||retryZai)&&remaining>1800){
+       retryCount=1;
+       await new Promise(resolve=>setTimeout(resolve,retryGemini?500:750));
+       continue;
+      }
+      break;
+     }
+     if(!response)return {id,label,status:'TIMEOUT',ok:false,latencyMs:Date.now()-started,model:provider.model,retryCount,error:'Budget de diagnostic épuisé avant la réponse.'};
      if(!response.ok){
-      const status=response.status,providerCode=String(payload?.error?.code??payload?.code??'');
-      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302).':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305).':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur.':'Requête refusée par le fournisseur.';
-      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,latencyMs:Date.now()-started,model:provider.model,error};
+      const status=response.status;
+      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
+      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,retryCount,latencyMs:Date.now()-started,model:provider.model,error};
      }
      const rawContent=payload?.choices?.[0]?.message?.content;
      const content=typeof rawContent==='string'?rawContent:Array.isArray(rawContent)?rawContent.map(part=>typeof part==='string'?part:(part?.text||'')).join('\\n'):'';
      let parsed=null;
      try{let text=String(content||'').trim();if(text.startsWith('```'))text=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');parsed=JSON.parse(text);}catch{}
      const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
-     return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
+     return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Le fournisseur répond, mais ne respecte pas le format JSON attendu.'};
     }catch(error){
      const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
      return {id,label,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
