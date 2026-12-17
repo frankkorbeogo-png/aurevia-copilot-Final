@@ -194,12 +194,15 @@ export async function runAureviaAI({ messages, temperature = 0.25, max_tokens = 
           compactGroqRetry = true;
           continue;
         }
+        const geminiMessage = String(payload?.error?.message || payload?.message || bodyText);
+        const geminiHardQuota = /billing|daily quota|per day|per month|quota exceeded|limit:\\s*0|insufficient quota|payment required|generate.?content free tier.*limit/i.test(geminiMessage);
         const geminiTemporary = provider.id === 'gemini' &&
-          (response.status === 503 || response.status === 429 ||
-           /RESOURCE_EXHAUSTED|high demand|overloaded/i.test(String(payload?.error?.message || bodyText)));
+          (response.status === 503 ||
+           (response.status === 429 && !geminiHardQuota &&
+            /RESOURCE_EXHAUSTED|high demand|overloaded|rate.?limit|temporarily unavailable|try again/i.test(geminiMessage)));
         if (geminiTemporary && !transientGeminiRetry && Date.now() - startedAt < TOTAL_BUDGET_MS - 5000) {
           transientGeminiRetry = true;
-          await new Promise(resolve => setTimeout(resolve, 350));
+          await new Promise(resolve => setTimeout(resolve, 500));
           continue;
         }
         break;
