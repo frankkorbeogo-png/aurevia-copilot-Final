@@ -100,7 +100,7 @@ export async function handler(event){
      for(let attempt=0;attempt<3;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
       if(remaining<1500)break;
-      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(6500,remaining-1200);
+      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(id==='zai'?8500:id==='openrouter'?9500:6500,remaining-1200);
       try{
        response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(perAttemptTimeout)});
        raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
@@ -120,7 +120,7 @@ export async function handler(event){
      if(!response)return {id,label,status:'TIMEOUT',ok:false,latencyMs:Date.now()-started,model:provider.model,retryCount,error:'Budget de diagnostic épuisé avant la réponse.'};
      if(!response.ok){
       const status=response.status;
-      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
+      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429&&id==='gemini'?'Quota ou limite Gemini atteint (HTTP 429) : vérifier la consommation, la facturation et les limites du modèle.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
       return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,retryCount,latencyMs:Date.now()-started,model:provider.model,error};
      }
      const rawContent=payload?.choices?.[0]?.message?.content;
