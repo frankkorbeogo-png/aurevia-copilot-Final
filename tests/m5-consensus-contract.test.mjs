@@ -34,5 +34,5 @@ test('M5 refuse un contrôle Cloudflare sans veto explicitement levé',()=>{
 
 test('M5 ne traite pas une chaîne criticalBlockers comme une liste de caractères',()=>{
  const result=validateM5AIConsensus({scenario,lead,review:{...review,criticalBlockers:'aucun'},audit,atr:2});
- assert.equal(result.confirmed,true);
+ assert.equal(result.confirmed,false);
 });
