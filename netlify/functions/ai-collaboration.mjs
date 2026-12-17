@@ -300,11 +300,36 @@ export async function runAureviaCollaboration({messages}){
  return {data:{...finalReport,decision,collaboration},provider:'AUREVIA · Gemini synthèse finale',model:gemini.model,attempts:[]};
 }
 
+export function validateM5History(candles,nowMs=Date.now()){
+ if(!Array.isArray(candles)||candles.length<35)return {valid:false,code:'M5_HISTORY_INCOMPLETE',reason:'Historique M5 insuffisant : 35 bougies clôturées sont nécessaires.'};
+ const parseTime=value=>{
+  if(typeof value==='number'&&Number.isFinite(value))return value>1e12?value:value*1000;
+  const parsed=Date.parse(value);
+  return Number.isFinite(parsed)?parsed:NaN;
+ };
+ let previous=-Infinity;
+ for(const candle of candles){
+  const time=parseTime(candle?.time??candle?.t);
+  const values=[candle?.open??candle?.o,candle?.high??candle?.h,candle?.low??candle?.l,candle?.close??candle?.c].map(Number);
+  const [open,high,low,close]=values;
+  if(!Number.isFinite(time)||time<=previous||values.some(v=>!Number.isFinite(v))||low<=0||high<Math.max(open,close)||low>Math.min(open,close))
+   return {valid:false,code:'M5_CANDLE_INVALID',reason:'Historique M5 invalide : bougie OHLC ou horodatage incorrect.'};
+  previous=time;
+ }
+ const lastOpen=parseTime(candles.at(-1)?.time??candles.at(-1)?.t);
+ const lastClose=lastOpen+5*60000;
+ const age=nowMs-lastClose;
+ if(age< -5*60000||age>12.5*60000)
+  return {valid:false,code:'M5_HISTORY_STALE',reason:'Historique M5 périmé : actualise les cotations avant de confirmer une entrée.'};
+ return {valid:true,lastCandleAt:new Date(lastClose).toISOString(),ageMs:age};
+}
+
 export async function runAureviaM5Confirmation({scenario, candles, indicators, structure}) {
  const ps=Object.fromEntries(configuredAIProviders().map(p=>[p.id,p]));
  const groq=ps.groq,openrouter=ps.openrouter,cloudflare=ps.cloudflare;
  if(!groq||!openrouter||!cloudflare) return {confirmed:false,score:0,reason:'Analyse M5 suspendue : les trois IA (Groq, OpenRouter et Cloudflare) doivent être disponibles.',providerStatus:{groq:Boolean(groq),openrouter:Boolean(openrouter),cloudflare:Boolean(cloudflare)}};
- if(!Array.isArray(candles)||candles.length<35)return {confirmed:false,score:0,reason:'Historique M5 insuffisant : 35 bougies clôturées sont nécessaires.'};
+ const historyCheck=validateM5History(candles);
+ if(!historyCheck.valid)return {confirmed:false,score:0,reason:historyCheck.reason,code:historyCheck.code};
  const market={scenario,candles:candles.slice(-40),indicators,structure};
  const m5Base='Tu es une IA d’AUREVIA COPILOT. Réponds en français et en JSON valide. Pour cette analyse M5, CONFIRM et WAIT sont les seules décisions autorisées. Les scores sur 100 mesurent la qualité de confluence, jamais une probabilité de gain. N’invente aucun cours, indicateur ni niveau absent.';
  const system=m5Base+' Tu es l’analyste principal M5 d’AUREVIA. Tu analyses uniquement les bougies M5 clôturées fournies et le scénario M15 déjà défini. Ne modifies jamais le sens du scénario. Tu dois déterminer si une entrée raisonnable existe maintenant. Propose un prix d’entrée précis, ou WAIT si aucune entrée raisonnable. Le prix doit être appuyé par la structure, une zone de retest, une liquidité reprise ou une impulsion; ne recopie pas simplement la clôture de la dernière bougie. Ne propose jamais un prix hors de la zone M15 ou au-delà du SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,entryZoneLow:null|number,entryZoneHigh:null|number,score:0-100,reasoning,structureEvidence:[],liquidityEvidence:[],riskNotes:[],invalidation}.';
@@ -321,5 +346,5 @@ export async function runAureviaM5Confirmation({scenario, candles, indicators, s
  if(auditResult.status!=='fulfilled')return {confirmed:false,score:0,reason:'Cloudflare indisponible : contrôle de risque M5 incomplet. '+clean(auditResult.reason?.message||auditResult.reason,160)};
  review=reviewResult.value;audit=auditResult.value;
  const result=validateM5AIConsensus({scenario,lead,review,audit,atr:indicators?.atr14});
- return {...result,lastCandleAt:new Date(candles.at(-1).time+5*60000).toISOString(),providers:{groq:groq.name,openrouter:openrouter.name,cloudflare:cloudflare.name},proposal:lead,review,audit};
+ return {...result,lastCandleAt:historyCheck.lastCandleAt,historyAgeMs:historyCheck.ageMs,providers:{groq:groq.name,openrouter:openrouter.name,cloudflare:cloudflare.name},proposal:lead,review,audit};
 }
