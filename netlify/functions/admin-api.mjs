@@ -96,11 +96,11 @@ export async function handler(event){
      let response=null,payload=null,raw='',retryCount=0,providerCode='';
      // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse Gemini lente avec une panne.
      // Deux reprises maximum pour les erreurs transitoires, avec attente progressive côté Z.AI.
-     const diagnosticStarted=Date.now(),diagnosticBudgetMs=20000;
+     const diagnosticStarted=Date.now(),diagnosticBudgetMs=22000;
      for(let attempt=0;attempt<3;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
-      if(remaining<1200)break;
-      const perAttemptTimeout=id==='gemini'?Math.min(8500,remaining-1200):Math.min(6500,remaining-1200);
+      if(remaining<1500)break;
+      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(6500,remaining-1200);
       try{
        response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(perAttemptTimeout)});
        raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
