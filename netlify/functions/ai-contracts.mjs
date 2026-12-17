@@ -39,6 +39,40 @@ export function validateAnalystReport(report, expectedTimeframe) {
   };
 }
 
+
+export function validateFinalSynthesis(report) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)) {
+    throw Object.assign(new Error('Synthèse Gemini absente ou invalide.'), { code: 'INVALID_FINAL_SYNTHESIS' });
+  }
+  const decision = String(report.decision || '').toUpperCase();
+  const summary = String(report.summary || '').trim();
+  if (!['BUY','SELL','WAIT'].includes(decision) || !summary) {
+    throw Object.assign(new Error('Décision ou résumé Gemini manquant.'), { code: 'INVALID_FINAL_SYNTHESIS' });
+  }
+  const blockers = Array.isArray(report.criticalBlockers) ? report.criticalBlockers.filter(Boolean) : [];
+  const risks = Array.isArray(report.risks) ? report.risks.filter(Boolean) : [];
+  const veto = report.veto === true || String(report.riskLevel || '').toUpperCase() === 'CRITICAL' || blockers.length > 0;
+  if (decision === 'BUY' || decision === 'SELL') {
+    if (veto) throw Object.assign(new Error('Gemini ne peut pas publier BUY/SELL avec un veto ou un bloqueur critique.'), { code: 'FINAL_SYNTHESIS_VETO_CONFLICT' });
+    const scenario = report[decision.toLowerCase()];
+    const zone = scenario?.entryZone || {};
+    const low = Number(zone.low), high = Number(zone.high), entry = Number(scenario?.entry);
+    const stop = Number(scenario?.stopLoss);
+    const targets = Array.isArray(scenario?.takeProfits) ? scenario.takeProfits.map(Number) : [];
+    const valid = String(scenario?.direction || '').toUpperCase() === decision &&
+      [low,high,entry,stop].every(Number.isFinite) && low > 0 && high >= low &&
+      entry >= low && entry <= high && targets.length > 0 && targets.every(Number.isFinite) &&
+      (decision === 'BUY' ? stop < entry && targets.every(x => x > entry) : stop > entry && targets.every(x => x < entry)) &&
+      String(scenario?.invalidation || '').trim().length > 0;
+    if (!valid) throw Object.assign(new Error('Scénario Gemini incomplet : direction, zone, entrée, SL, TP ou invalidation incohérents.'), { code: 'FINAL_SCENARIO_INVALID' });
+  }
+  return { ...report, decision: veto ? 'WAIT' : decision, summary: summary.slice(0,5000),
+    marketReading: String(report.marketReading || '').slice(0,10000),
+    criticalBlockers: blockers.slice(0,12), risks: risks.slice(0,12),
+    confidenceScore: Number.isFinite(Number(report.confidenceScore)) ? Math.max(0,Math.min(100,Math.round(Number(report.confidenceScore)))) : null,
+    finalValidation: { valid: true, scenarioValidated: decision === 'WAIT' || !veto, vetoApplied: veto } };
+}
+
 export function analystRolePrompt(timeframe) {
   const roles = {
     H4: 'RÔLE CLOUDFLARE — ARCHITECTE DU CONTEXTE H4. Détermine le régime dominant, la tendance de fond, les zones majeures, les niveaux structurels et les scénarios directionnels. Distingue tendance, correction et range. N’invente aucune donnée macro ou supérieure absente. Tu poses le cadre ; tu ne donnes pas seul un signal d’entrée.',
