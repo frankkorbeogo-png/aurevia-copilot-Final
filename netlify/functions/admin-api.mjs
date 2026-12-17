@@ -94,10 +94,11 @@ export async function handler(event){
      // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
      // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
      let response=null,payload=null,raw='',retryCount=0,providerCode='';
-     // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse Gemini lente avec une panne.
-     // Deux reprises maximum pour les erreurs transitoires, avec attente progressive côté Z.AI.
-     const diagnosticStarted=Date.now(),diagnosticBudgetMs=22000;
-     for(let attempt=0;attempt<3;attempt++){
+     // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse lente avec une panne.
+     // Z.AI 1305 est une surcharge amont : trois reprises espacées sont autorisées avant de déclarer l'échec.
+     const diagnosticStarted=Date.now(),diagnosticBudgetMs=26000;
+     const maxDiagnosticAttempts=id==='zai'?4:3;
+     for(let attempt=0;attempt<maxDiagnosticAttempts;attempt++){
       const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
       if(remaining<1500)break;
       const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(id==='zai'?8500:id==='openrouter'?9500:6500,remaining-1200);
@@ -110,11 +111,13 @@ export async function handler(event){
        if(id==='gemini'&&timedOut&&attempt<1&&remaining>3500){retryCount++;await new Promise(resolve=>setTimeout(resolve,400));continue;}
        throw error;
       }
-      const retryGemini=id==='gemini'&&response.status===503;
+      const providerMessage=String(payload?.error?.message||payload?.message||raw);
+      const retryGemini=id==='gemini'&&(response.status===503||(response.status===429&&!/billing|daily quota|per day|per month|quota exceeded|limit:\\s*0|payment required/i.test(providerMessage)&&/RESOURCE_EXHAUSTED|high demand|overloaded|rate.?limit|temporarily unavailable|try again/i.test(providerMessage)));
       const retryZai=id==='zai'&&response.status===429&&['1302','1305'].includes(providerCode);
       const retryable=retryGemini||retryZai;
-      const delay=retryGemini?500:(attempt===0?1000:1800);
-      if(attempt<2&&retryable&&remaining>delay+1800){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
+      const retryAfter=Number(response.headers.get('retry-after'));
+      const delay=Number.isFinite(retryAfter)&&retryAfter>0?Math.min(6000,retryAfter*1000):retryGemini?500:id==='zai'?[1200,2800,5200][attempt]||5200:350;
+      if(attempt<maxDiagnosticAttempts-1&&retryable&&remaining>delay+1800){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
       break;
      }
      if(!response)return {id,label,status:'TIMEOUT',ok:false,latencyMs:Date.now()-started,model:provider.model,retryCount,error:'Budget de diagnostic épuisé avant la réponse.'};
