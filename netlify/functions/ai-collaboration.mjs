@@ -206,7 +206,7 @@ const dir=x=>['BUY','SELL','WAIT'].includes(String(x?.decision||'').toUpperCase(
 const arr=x=>Array.isArray(x)?x.slice(0,10).map(v=>clean(v,240)).filter(Boolean):[];
 export async function runAureviaCollaboration({messages}){
  const ps=Object.fromEntries(configuredAIProviders().map(p=>[p.id,p]));
- const order=[['H4','gemini'],['H1','zai'],['M30','groq'],['M15','openrouter']];
+ const order=[['H4','cloudflare'],['H1','zai'],['M30','groq'],['M15','openrouter']];
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
  const frames=market.frames||{};
  const counts={H4:42,H1:168,M30:336,M15:500};
@@ -218,8 +218,8 @@ export async function runAureviaCollaboration({messages}){
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
  const COLLABORATION_BUDGET_MS=34000;
- const STAGE_TIMEOUTS={gemini:12000,zai:8500,groq:3300,openrouter:3300};
- const SYNTHESIS_TIMEOUT_MS=5500;
+ const STAGE_TIMEOUTS={cloudflare:12000,zai:8500,groq:3300,openrouter:3300};
+ const SYNTHESIS_TIMEOUT_MS=8000;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
   return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
@@ -258,45 +258,45 @@ export async function runAureviaCollaboration({messages}){
   const report=await run(tf,id,prior);
   if(!report){
    const missing={timeframe:tf,provider:id,error:providerStatus[tf]?.error||'Analyse indisponible'};
-   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
+   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
    return {data:{decision:'WAIT',summary:'Analyse séquentielle incomplète : '+tf+' indisponible.',marketReading:'Aucune conclusion directionnelle finale sans les quatre rapports successifs.',buy:null,sell:null,risks:[missing.error],missingData:[tf],collaboration},provider:'AUREVIA · chaîne séquentielle',attempts:Object.values(providerStatus)};
   }
   prior.push({timeframe:tf,provider:report.provider,report});
  }
- const cloudflare=ps.cloudflare;
- if(!cloudflare){
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'cloudflare',error:'Cloudflare non configuré'}};
-  return {data:{decision:'WAIT',summary:'Synthèse finale impossible : Cloudflare non configuré.',buy:null,sell:null,risks:['Contrôle final indisponible'],missingData:['Cloudflare'],collaboration},provider:'AUREVIA · chaîne séquentielle'};
+ const gemini=ps.gemini;
+ if(!gemini){
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'gemini',error:'Gemini non configuré'}};
+  return {data:{decision:'WAIT',summary:'Synthèse finale impossible : Gemini non configuré.',buy:null,sell:null,risks:['Contrôle final indisponible'],missingData:['Gemini'],collaboration},provider:'AUREVIA · chaîne séquentielle'};
  }
  const finalPrompt=arbitrationPrompt()+' Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
  const remainingForSynthesis=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
  if(remainingForSynthesis<1200){
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:'Budget global de collaboration épuisé'}};
-  return {data:{decision:'WAIT',summary:'Budget global atteint avant la synthèse Cloudflare.',marketReading:'Aucune décision directionnelle finale sans arbitrage.',buy:null,sell:null,risks:['Budget global de collaboration épuisé'],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:'Budget global de collaboration épuisé'}};
+  return {data:{decision:'WAIT',summary:'Budget global atteint avant la synthèse Gemini.',marketReading:'Aucune décision directionnelle finale sans arbitrage.',buy:null,sell:null,risks:['Budget global de collaboration épuisé'],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const started=Date.now();
  let finalReport=null;
  try{
   const synthesisTimeout=Math.min(SYNTHESIS_TIMEOUT_MS,remainingForSynthesis-700);
-  if(synthesisTimeout<700)throw Object.assign(new Error('Budget insuffisant pour la synthèse finale Cloudflare.'),{code:'BUDGET_EXHAUSTED'});
-  finalReport=await ask(cloudflare,[{role:'system',content:finalPrompt},{role:'user',content:JSON.stringify({instrument:market.instrument,decisionTimeframe:'M15',period:market.period||null,timeframeReports:reports,macro:boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180})})}],synthesisTimeout,{preserveSystem:true});
+  if(synthesisTimeout<700)throw Object.assign(new Error('Budget insuffisant pour la synthèse finale Gemini.'),{code:'BUDGET_EXHAUSTED'});
+  finalReport=await ask(gemini,[{role:'system',content:finalPrompt},{role:'user',content:JSON.stringify({instrument:market.instrument,decisionTimeframe:'M15',period:market.period||null,timeframeReports:reports,macro:boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180})})}],synthesisTimeout,{preserveSystem:true});
  }catch(e){
-  providerStatus.SYNTHESIS={ok:false,provider:cloudflare.name,error:clean(e.message||'Erreur Cloudflare',180),code:e.code||null,diagnostics:e.diagnostics||e.networkDiagnostics||null};
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:providerStatus.SYNTHESIS.error}};
-  return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Cloudflare n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Cloudflare.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
+  providerStatus.SYNTHESIS={ok:false,provider:gemini.name,error:clean(e.message||'Erreur Cloudflare',180),code:e.code||null,diagnostics:e.diagnostics||e.networkDiagnostics||null};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Gemini',error:providerStatus.SYNTHESIS.error}};
+  return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Gemini n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Gemini.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const finalDecision=String(finalReport?.decision||'').toUpperCase();
  const finalSummary=String(finalReport?.summary||'').trim();
  if(!['BUY','SELL','WAIT'].includes(finalDecision)||!finalSummary){
   providerStatus.SYNTHESIS={ok:false,provider:cloudflare.name,error:'Rapport d’arbitrage incomplet ou décision invalide',code:'INVALID_FINAL_SYNTHESIS'};
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:providerStatus.SYNTHESIS.error}};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Cloudflare',error:providerStatus.SYNTHESIS.error}};
   return {data:{decision:'WAIT',summary:'La réponse Cloudflare ne respecte pas le contrat de synthèse. Analyse suspendue.',marketReading:'Aucune décision directionnelle ne sera publiée sur un rapport final incomplet.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare valide'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
- providerStatus.SYNTHESIS={ok:true,provider:cloudflare.name,model:cloudflare.model,latencyMs:Date.now()-started,usage:finalReport._providerDiagnostics?.usage||null};
+ providerStatus.SYNTHESIS={ok:true,provider:gemini.name,model:gemini.model,latencyMs:Date.now()-started,usage:finalReport._providerDiagnostics?.usage||null};
  const veto=finalReport.veto===true||finalReport.riskLevel==='CRITICAL';
  const decision=veto?'WAIT':dir(finalReport);
- const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_CLOUDFLARE_SYNTHESIS',providerOrder:['Gemini H4','Z.AI H1','Groq M30','OpenRouter M15','Cloudflare synthèse finale'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:cloudflare.name,decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
- return {data:{...finalReport,decision,collaboration},provider:'AUREVIA · Cloudflare synthèse finale',model:cloudflare.model,attempts:[]};
+ const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:gemini.name,decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
+ return {data:{...finalReport,decision,collaboration},provider:'AUREVIA · Gemini synthèse finale',model:gemini.model,attempts:[]};
 }
 
 export async function runAureviaM5Confirmation({scenario, candles, indicators, structure}) {
