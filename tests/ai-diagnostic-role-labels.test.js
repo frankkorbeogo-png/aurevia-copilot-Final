@@ -22,8 +22,8 @@ test('diagnostic IA affiche la répartition séquentielle actuelle', async () =>
   assert.match(analysis, /La synthèse finale Gemini décide BUY\/SELL\/WAIT/);
   assert.match(analysis, /provider:'AUREVIA · Gemini synthèse finale'/);
   assert.doesNotMatch(analysis, /synthèse finale Cloudflare|synthèse finale\. Cloudflare/i);
-  assert.match(collaboration, /COLLABORATION_BUDGET_MS=42000/);
-  assert.match(collaboration, /openrouter:6500/);
+  assert.match(collaboration, /COLLABORATION_BUDGET_MS=46000/);
+  assert.match(collaboration, /zai:10500/);\n  assert.match(collaboration, /openrouter:9000/);
   assert.match(collaboration, /SYNTHESIS_TIMEOUT_MS=10500/);
   assert.match(collaboration, /laterAnalystBudget=order\.slice\(stageIndex\+1\)/);
 });
