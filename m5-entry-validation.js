@@ -14,10 +14,12 @@ export function validateM5AIConsensus({scenario,lead,review,audit,atr=null}){
  const atrValue=Number(atr);
  const tolerance=Math.max(Number.isFinite(price)&&price>0?Math.abs(price)*0.00015:0,Number.isFinite(atrValue)&&atrValue>0?atrValue*0.25:0);
  const priceAgreement=Number.isFinite(reviewPrice)&&reviewPrice>0&&Number.isFinite(price)&&Math.abs(reviewPrice-price)<=tolerance;
+ const reviewBlockersValid=review?.criticalBlockers==null||Array.isArray(review.criticalBlockers);
+ const auditBlockersValid=audit?.criticalBlockers==null||Array.isArray(audit.criticalBlockers);
  const reviewBlockers=Array.isArray(review?.criticalBlockers)?review.criticalBlockers.filter(Boolean):[];
  const auditBlockers=Array.isArray(audit?.criticalBlockers)?audit.criticalBlockers.filter(Boolean):[];
- const reviewClear=review?.decision==='CONFIRM'&&review?.verdict==='CONFIRME'&&priceAgreement&&reviewBlockers.length===0;
- const auditClear=audit?.decision==='CONFIRM'&&audit?.veto===false&&auditBlockers.length===0;
+ const reviewClear=review?.decision==='CONFIRM'&&review?.verdict==='CONFIRME'&&priceAgreement&&reviewBlockersValid&&reviewBlockers.length===0;
+ const auditClear=audit?.decision==='CONFIRM'&&audit?.veto===false&&auditBlockersValid&&auditBlockers.length===0;
  const blockers=[...reviewBlockers,...auditBlockers].slice(0,12);
  const scores=[Number(lead?.score),Number(review?.score),Number(audit?.score)];
  const allScores=scores.every(v=>Number.isFinite(v)&&v>=0&&v<=100);
