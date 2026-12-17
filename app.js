@@ -628,11 +628,11 @@ async function loadAdminConsole(page=adminPage,search=adminSearchValue){
   const query=new URLSearchParams({page:String(adminPage)});if(adminSearchValue)query.set('q',adminSearchValue);
   const data=await adminRequest(null,`?${query.toString()}`);
   adminHasMore=Boolean(data.pagination?.has_more);$('adminUsersPage').textContent=`Page ${adminPage} · ${data.pagination?.total??0} compte(s)`;$('adminUsersPrev').disabled=adminPage<=1;$('adminUsersNext').disabled=!adminHasMore;
-  $('adminUnlocked')?.removeAttribute('hidden');$('adminLicensesPanel')?.removeAttribute('hidden');$('adminUsersPanel')?.removeAttribute('hidden');$('adminAnnouncementsPanel')?.removeAttribute('hidden');$('adminAuditPanel')?.removeAttribute('hidden');
+  $('adminUnlocked')?.removeAttribute('hidden');$('adminAiDiagnosticsPanel')?.removeAttribute('hidden');$('adminLicensesPanel')?.removeAttribute('hidden');$('adminUsersPanel')?.removeAttribute('hidden');$('adminAnnouncementsPanel')?.removeAttribute('hidden');$('adminAuditPanel')?.removeAttribute('hidden');
   const stats=data.stats||{};$('adminStatProfiles').textContent=stats.profiles??'—';$('adminStatOnline').textContent=stats.users_online??'—';$('adminStatSessions').textContent=stats.active_sessions??'—';$('adminStatSuspended').textContent=stats.suspended??'—';$('adminStatBlockedEmails').textContent=stats.blocked_emails??'—';$('adminStatTrades').textContent=stats.trading_journal??'—';$('adminStatPositions').textContent=stats.trading_position_groups??'—';$('adminStatTelegram').textContent=stats.telegram_connections??'—';
   adminUsersCache=data.users||[];renderAdminUsers(adminUsersCache);renderAnnouncementRecipientPicker();renderAdminAnnouncements(data.announcements||[]);renderAdminAudit(data.auditLog||[]);loadServiceStatus();
  }catch(error){
-  $('adminUnlocked')?.setAttribute('hidden','');$('adminLicensesPanel')?.setAttribute('hidden','');$('adminUsersPanel')?.setAttribute('hidden','');$('adminAnnouncementsPanel')?.setAttribute('hidden','');$('adminAuditPanel')?.setAttribute('hidden','');
+  $('adminUnlocked')?.setAttribute('hidden','');$('adminAiDiagnosticsPanel')?.setAttribute('hidden','');$('adminLicensesPanel')?.setAttribute('hidden','');$('adminUsersPanel')?.setAttribute('hidden','');$('adminAnnouncementsPanel')?.setAttribute('hidden','');$('adminAuditPanel')?.setAttribute('hidden','');
   if(error.status===403||error.status===409){window.__aureviaAdminVerified=false;document.querySelector('[data-page="admin"]')?.setAttribute('hidden','');$('page-admin')?.setAttribute('hidden','');if(location.hash==='#admin')history.replaceState(null,'','#accueil');}
   if($('adminUsersNote'))$('adminUsersNote').textContent=error.message;
  }
@@ -1125,6 +1125,24 @@ $('addTradeBtn').addEventListener('click',()=>{const dialog=$('tradeDialog');$('
   $('adminUsersPrev')?.addEventListener('click',()=>loadAdminConsole(adminPage-1,adminSearchValue));
   $('adminUsersNext')?.addEventListener('click',()=>loadAdminConsole(adminPage+1,adminSearchValue));
   $('adminUserSearch')?.addEventListener('input',()=>{clearTimeout(adminSearchTimer);adminSearchTimer=setTimeout(()=>loadAdminConsole(1,$('adminUserSearch').value),350);});
+  $('adminRunAiDiagnostics')?.addEventListener('click',async()=>{
+    const button=$('adminRunAiDiagnostics'),status=$('adminAiDiagnosticsStatus'),rows=$('adminAiDiagnosticsRows');
+    button.disabled=true;status.textContent='Interrogation parallèle des fournisseurs IA…';
+    rows.innerHTML='<tr><td colspan="5" class="empty-cell">Tests en cours…</td></tr>';
+    try{
+      const result=await adminRequest({action:'ai_provider_diagnostics'});
+      const labels={OK:'OPÉRATIONNEL',NOT_CONFIGURED:'NON CONFIGURÉ',TIMEOUT:'DÉLAI DÉPASSÉ',NETWORK_ERROR:'ERREUR RÉSEAU',HTTP_ERROR:'ERREUR HTTP',INVALID_RESPONSE:'RÉPONSE INVALIDE'};
+      rows.innerHTML=(result.results||[]).map(item=>{
+        const state=labels[item.status]||item.status||'INCONNU';
+        const detail=[item.error,item.httpStatus?'HTTP '+item.httpStatus:null].filter(Boolean).join(' · ')||'Réponse JSON de test valide.';
+        return '<tr><td>'+escapeText(item.label||item.id)+'</td><td>'+escapeText(item.model||'—')+'</td><td><span class="admin-state '+(item.ok?'is-online':'is-offline')+'">'+escapeText(state)+'</span></td><td>'+(Number.isFinite(Number(item.latencyMs))?escapeText(String(item.latencyMs)+' ms'):'—')+'</td><td>'+escapeText(detail)+'</td></tr>';
+      }).join('')||'<tr><td colspan="5" class="empty-cell">Aucun résultat retourné.</td></tr>';
+      const ok=(result.results||[]).filter(item=>item.ok).length,total=(result.results||[]).length;
+      status.textContent='Test terminé · '+ok+'/'+total+' fournisseurs ont répondu correctement · '+(result.checkedAt?new Date(result.checkedAt).toLocaleString('fr-FR'):'');
+      status.dataset.state=ok===total?'ready':ok?'warning':'error';
+    }catch(error){status.textContent='Diagnostic impossible : '+error.message;status.dataset.state='error';rows.innerHTML='<tr><td colspan="5" class="empty-cell">Le serveur n’a pas pu exécuter le diagnostic.</td></tr>';}
+    finally{button.disabled=false;}
+  });
   $('adminCheckTelegramBot')?.addEventListener('click',async()=>{
     const button=$('adminCheckTelegramBot'),status=$('adminTelegramBotCheckStatus');button.disabled=true;status.textContent='Interrogation sécurisée de Telegram…';
     try{const result=await adminRequest({action:'telegram_bot_check'});if(result.valid&&result.webhook?.configured){status.textContent=`Token valide · Bot : ${result.bot.first_name}${result.bot.username?' (@'+result.bot.username+')':''} · Webhook configuré${result.webhook.last_error?' · Dernière erreur Telegram : '+result.webhook.last_error:''}`;status.dataset.state='ready';}else if(result.valid){status.textContent=`Token valide, mais liaison entrante non prête : ${result.message||'Webhook non configuré.'}`;status.dataset.state='error';}else{status.textContent=result.message||'Telegram n’a pas validé le token.';status.dataset.state='error';}}
