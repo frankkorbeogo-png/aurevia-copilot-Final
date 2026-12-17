@@ -283,7 +283,7 @@ export async function runAureviaCollaboration({messages}){
  }catch(e){
   providerStatus.SYNTHESIS={ok:false,provider:gemini.name,error:clean(e.message||'Erreur Gemini',180),code:e.code||null,diagnostics:e.diagnostics||e.networkDiagnostics||null};
   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Gemini',error:providerStatus.SYNTHESIS.error}};
-  return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Gemini n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Gemini.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Cloudflare'],collaboration},provider:'AUREVIA · synthèse suspendue'};
+  return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais Gemini n’a pas pu produire la synthèse finale.',marketReading:'Aucune décision finale ne sera substituée à la synthèse Gemini.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Gemini'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const finalDecision=String(finalReport?.decision||'').toUpperCase();
  const finalSummary=String(finalReport?.summary||'').trim();
