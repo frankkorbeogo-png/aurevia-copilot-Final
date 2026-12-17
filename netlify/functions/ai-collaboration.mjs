@@ -305,7 +305,9 @@ export async function runAureviaCollaboration({messages}){
  const veto=finalReport.veto===true||finalReport.riskLevel==='CRITICAL';
  const decision=veto?'WAIT':dir(finalReport);
  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:gemini.name,decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
- return {data:{...finalReport,decision,collaboration},provider:'AUREVIA · Gemini synthèse finale',model:gemini.model,attempts:[]};
+ // A critical veto must suppress every actionable candidate, not only change the headline decision.
+ const publishableReport=veto?{...finalReport,buy:null,sell:null}:{...finalReport};
+ return {data:{...publishableReport,decision,collaboration},provider:'AUREVIA · Gemini synthèse finale',model:gemini.model,attempts:[]};
 }
 
 export function validateM5History(candles,nowMs=Date.now()){
