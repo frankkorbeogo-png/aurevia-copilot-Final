@@ -34,3 +34,29 @@ test('analyst roles remain specialized by timeframe', () => {
   assert.match(analystRolePrompt('M15'), /CONTRE-ANALYSTE/);
   assert.match(arbitrationPrompt(), /GEMINI — ARBITRE FINAL INDÉPENDANT/);
 });
+
+
+import { validateFinalSynthesis } from '../netlify/functions/ai-contracts.mjs';
+
+test('Gemini BUY is accepted only with coherent entry, stop, target and invalidation', () => {
+  const result = validateFinalSynthesis({decision:'BUY',summary:'Confluence haussière',confidenceScore:82,buy:{
+    direction:'BUY',entryZone:{low:100,high:102},entry:101,stopLoss:98,takeProfits:[105,108],invalidation:'Clôture M15 sous 98'
+  }});
+  assert.equal(result.decision,'BUY');
+  assert.equal(result.finalValidation.valid,true);
+});
+test('Gemini directional synthesis is rejected when levels or invalidation are missing', () => {
+  assert.throws(() => validateFinalSynthesis({decision:'SELL',summary:'Scénario vendeur',sell:{
+    direction:'SELL',entryZone:{low:100,high:102},entry:101,stopLoss:103,takeProfits:[98]
+  }}), {code:'FINAL_SCENARIO_INVALID'});
+});
+test('Gemini cannot publish BUY when it also declares a critical blocker or veto', () => {
+  assert.throws(() => validateFinalSynthesis({decision:'BUY',summary:'Scénario',veto:true,buy:{
+    direction:'BUY',entryZone:{low:100,high:102},entry:101,stopLoss:98,takeProfits:[105],invalidation:'Sous 98'
+  }}), {code:'FINAL_SYNTHESIS_VETO_CONFLICT'});
+});
+test('Gemini critical veto is normalized to WAIT', () => {
+  const result=validateFinalSynthesis({decision:'SELL',summary:'Risque critique',riskLevel:'CRITICAL'});
+  assert.equal(result.decision,'WAIT');
+  assert.equal(result.finalValidation.vetoApplied,true);
+});
