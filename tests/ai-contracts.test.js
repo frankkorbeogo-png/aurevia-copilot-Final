@@ -28,9 +28,9 @@ test('validateAnalystReport rejects a missing summary', () => {
 });
 
 test('analyst roles remain specialized by timeframe', () => {
-  assert.match(analystRolePrompt('H4'), /GEMINI/);
+  assert.match(analystRolePrompt('H4'), /CLOUDFLARE/);
   assert.match(analystRolePrompt('H1'), /Z\.AI/);
   assert.match(analystRolePrompt('M30'), /LIQUIDITÉ M30/);
   assert.match(analystRolePrompt('M15'), /CONTRE-ANALYSTE/);
-  assert.match(arbitrationPrompt(), /ARBITRE FINAL INDÉPENDANT/);
+  assert.match(arbitrationPrompt(), /GEMINI — ARBITRE FINAL INDÉPENDANT/);
 });
