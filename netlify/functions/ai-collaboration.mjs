@@ -147,7 +147,7 @@ async function ask(p,messages,timeout=18000,options={}){
  const started=Date.now();
  let r,j={},responseText='',retryCount=0;
  try{
-  const maxAttempts=p.id==='zai'?3:2;
+  const maxAttempts=2;
   for(let attempt=0;attempt<maxAttempts;attempt++){
    const remaining=timeout-(Date.now()-started);
    if(remaining<1500)break;
@@ -175,7 +175,7 @@ async function ask(p,messages,timeout=18000,options={}){
    const retryableOpenRouter=isOpenRouter&&([408,425,500,502,503,504].includes(r.status)||(r.status===429&&!openRouterHardQuota&&(/rate.?limit|temporarily|try again|too many requests/i.test(providerMessage)||Number(r.headers.get('retry-after'))>0)));
    const retryable=retryableGemini||retryableZai||retryableOpenRouter;
    const retryAfter=Number(r.headers.get('retry-after'));
-   const delay=retryableGemini?500:(Number.isFinite(retryAfter)&&retryAfter>0?Math.min(1800,retryAfter*1000):350);
+   const delay=Number.isFinite(retryAfter)&&retryAfter>0?Math.min(1800,retryAfter*1000):retryableGemini?500:p.id==='zai'&&providerCode==='1305'?900:350;
    if(attempt<maxAttempts-1&&retryable&&remaining>delay+1500){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
    break;
   }
