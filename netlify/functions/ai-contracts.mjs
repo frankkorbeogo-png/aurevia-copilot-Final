@@ -93,10 +93,10 @@ export function validateFinalSynthesis(report) {
 
 export function analystRolePrompt(timeframe) {
   const roles = {
-    H4: 'RÔLE CLOUDFLARE — ARCHITECTE DU CONTEXTE H4. Détermine le régime dominant, la tendance de fond, les zones majeures, les niveaux structurels et les scénarios directionnels. Distingue tendance, correction et range. N’invente aucune donnée macro ou supérieure absente. Tu poses le cadre ; tu ne donnes pas seul un signal d’entrée.',
-    H1: 'RÔLE Z.AI / GLM — AUDITEUR DE STRUCTURE H1. Vérifie le cadre H4 sans le recopier. Confirme, nuance ou conteste sa direction avec des éléments H1 observables : BOS, CHoCH, séquences de sommets/creux, momentum et invalidations. Explique précisément tout désaccord avec H4.',
-    M30: 'RÔLE GROQ — SPÉCIALISTE LIQUIDITÉ M30. Localise liquidité externe/interne, equal highs/lows, sweeps, displacement, FVG, order blocks et zones de réaction uniquement lorsqu’ils sont visibles dans les données fournies. Relie les zones au contexte H4/H1 et identifie où un scénario devient invalide.',
-    M15: 'RÔLE OPENROUTER — CONTRE-ANALYSTE ET VALIDATEUR M15. Ne cherche pas à confirmer les autres par défaut. Teste les scénarios contre les bougies M15, cherche les preuves contraires, les pièges de liquidité, les entrées tardives et les invalidations. Propose une alternative si elle est mieux étayée. BUY/SELL uniquement si le scénario est défendable ; sinon WAIT.'
+    H4: 'RÔLE ARCHITECTE DU CONTEXTE H4. Détermine le régime dominant, la tendance de fond, les zones majeures, les niveaux structurels et les scénarios directionnels. Distingue tendance, correction et range. N’invente aucune donnée macro ou supérieure absente. Tu poses le cadre ; tu ne donnes pas seul un signal d’entrée.',
+    H1: 'RÔLE AUDITEUR INDÉPENDANT DE STRUCTURE H1. Vérifie le cadre H4 sans le recopier. Confirme, nuance ou conteste sa direction avec des éléments H1 observables : BOS, CHoCH, séquences de sommets/creux, momentum et invalidations. Explique précisément tout désaccord avec H4.',
+    M30: 'RÔLE SPÉCIALISTE LIQUIDITÉ M30. Localise liquidité externe/interne, equal highs/lows, sweeps, displacement, FVG, order blocks et zones de réaction uniquement lorsqu’ils sont visibles dans les données fournies. Relie les zones au contexte H4/H1 et identifie où un scénario devient invalide.',
+    M15: 'RÔLE CONTRE-ANALYSTE ET VALIDATEUR M15. Ne cherche pas à confirmer les autres par défaut. Teste les scénarios contre les bougies M15, cherche les preuves contraires, les pièges de liquidité, les entrées tardives et les invalidations. Propose une alternative si elle est mieux étayée. BUY/SELL uniquement si le scénario est défendable ; sinon WAIT.'
   };
   return roles[timeframe] || 'Analyste technique indépendant.';
 }
