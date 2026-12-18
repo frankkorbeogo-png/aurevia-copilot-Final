@@ -222,9 +222,10 @@ export async function runAureviaCollaboration({messages}){
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
- const COLLABORATION_BUDGET_MS=46000;
- const STAGE_TIMEOUTS={cloudflare:8500,zai:12000,groq:4500,openrouter:8500};
- const SYNTHESIS_TIMEOUT_MS=9500;
+ const COLLABORATION_BUDGET_MS=56000;
+ const STAGE_TIMEOUTS={cloudflare:6500,zai:6500,groq:4000,openrouter:6500};
+ const SYNTHESIS_TIMEOUT_MS=7500;
+ const SYNTHESIS_FALLBACK_TIMEOUT_MS=4500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
   return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
@@ -237,34 +238,46 @@ export async function runAureviaCollaboration({messages}){
    lastClose:f.candles.at(-1)?.close??null};
  };
  const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
+ const FALLBACKS={H4:['openrouter'],H1:['openrouter','cloudflare'],M30:['cloudflare','openrouter'],M15:['groq','cloudflare']};
+ const FALLBACK_TIMEOUT_MS=3500;
  const run=async(tf,id,prior)=>{
-  const p=ps[id];
-  if(!p){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur non configuré'};return null;}
+  const primary=ps[id];
+  const fallbackIds=FALLBACKS[tf]||[];
+  const candidates=[id,...fallbackIds].filter((candidate,index,array)=>ps[candidate]&&array.indexOf(candidate)===index);
+  if(!primary){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur principal non configuré'};}
   const framePayload=compactFrame(tf);
-  // Z.AI Flash is the latency bottleneck: retain the computed full-history indicators/structure,
-  // but send only the latest 96 H1 candles to reduce prompt size without changing M15's 500-candle input.
-  if(tf==='H1'&&id==='zai'&&Array.isArray(framePayload.candles)&&framePayload.candles.length>96){
-   framePayload.sentCandleCount=96;
-   framePayload.candles=framePayload.candles.slice(-96);
-  }
+  // Keep the complete computed H1 structure while limiting only the raw candle payload sent to Z.AI.
+  if(tf==='H1'&&id==='zai'&&Array.isArray(framePayload.candles)&&framePayload.candles.length>96){framePayload.sentCandleCount=96;framePayload.candles=framePayload.candles.slice(-96);}
   const payload={instrument:market.instrument,timeframe:tf,history:framePayload,previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
-  const started=Date.now();
+  const stageStarted=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
   const stageIndex=order.findIndex(([stage])=>stage===tf);
-  const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300),0);
-  const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+700;
-  const timeoutMs=Math.min(STAGE_TIMEOUTS[id]||3300,remaining-reservedForLater);
-  if(timeoutMs<700){providerStatus[tf]={ok:false,provider:p.name,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
-  try{
-   const result=await ask(p,messagesForAI,timeoutMs,{preserveSystem:true});
-   const validated=validateAnalystReport(result,tf);
-   const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:p.name,model:p.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-started};
-   reports[tf]=report;providerStatus[tf]={ok:true,provider:p.name,model:p.model,latencyMs:report.latencyMs,usage:result._providerDiagnostics?.usage||null};return report;
-  }catch(e){
-   providerStatus[tf]={ok:false,provider:p.name,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-started,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null};
-   return null;
+  const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[laterTf,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300)+((FALLBACKS[laterTf]||[]).length?FALLBACK_TIMEOUT_MS:0),0);
+  const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+SYNTHESIS_FALLBACK_TIMEOUT_MS+900;
+  const stageBudget=Math.min((STAGE_TIMEOUTS[id]||3300)+FALLBACK_TIMEOUT_MS*candidates.length,remaining-reservedForLater);
+  if(stageBudget<900){providerStatus[tf]={ok:false,provider:primary?.name||id,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
+  const failures=[];
+  for(let index=0;index<candidates.length;index++){
+   const candidateId=candidates[index],candidate=ps[candidateId];
+   const elapsed=Date.now()-stageStarted,available=stageBudget-elapsed;
+   if(available<900)break;
+   const timeoutMs=Math.min(index===0?(STAGE_TIMEOUTS[id]||3300):FALLBACK_TIMEOUT_MS,available-(candidates.length-index-1)*FALLBACK_TIMEOUT_MS);
+   if(timeoutMs<700)continue;
+   try{
+    const result=await ask(candidate,messagesForAI,timeoutMs,{preserveSystem:true});
+    const validated=validateAnalystReport(result,tf);
+    const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:candidate.name,model:candidate.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-stageStarted,fallbackFrom:index?primary?.name||id:null};
+    reports[tf]=report;
+    providerStatus[tf]={ok:true,provider:candidate.name,model:candidate.model,latencyMs:report.latencyMs,fallbackFrom:index?(primary?.name||id):null,primaryError:failures[0]?.error||null,fallbackAttempts:failures,usage:result._providerDiagnostics?.usage||null};
+    return report;
+   }catch(e){
+    failures.push({provider:candidate.name,model:candidate.model,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-stageStarted,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null});
+    if(index===0)providerStatus[tf]={ok:false,provider:candidate.name,error:failures.at(-1).error,code:e.code||null,latencyMs:Date.now()-stageStarted,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null,fallbackPending:candidates.length>1};
+   }
   }
+  providerStatus[tf]={ok:false,provider:primary?.name||id,error:failures.at(-1)?.error||'Aucun fournisseur de secours disponible',code:failures.at(-1)?.code||'FALLBACK_EXHAUSTED',latencyMs:Date.now()-stageStarted,fallbackAttempts:failures};
+  return null;
  };
  const prior=[];
  for(const [tf,id] of order){
