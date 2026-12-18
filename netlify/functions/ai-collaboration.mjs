@@ -254,7 +254,7 @@ export async function runAureviaCollaboration({messages}){
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
   const stageIndex=order.findIndex(([stage])=>stage===tf);
   const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[laterTf,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300)+((FALLBACKS[laterTf]||[]).length?FALLBACK_TIMEOUT_MS:0),0);
-  const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+SYNTHESIS_FALLBACK_TIMEOUT_MS+900;
+  const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+SYNTHESIS_FALLBACK_TIMEOUT_MS*2+900;
   const stageBudget=Math.min((STAGE_TIMEOUTS[id]||3300)+FALLBACK_TIMEOUT_MS*candidates.length,remaining-reservedForLater);
   if(stageBudget<900){providerStatus[tf]={ok:false,provider:primary?.name||id,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
   const failures=[];
@@ -325,17 +325,16 @@ export async function runAureviaCollaboration({messages}){
  const finalDecision=String(finalReport.decision).toUpperCase();
  const finalSummary=String(finalReport.summary||'').trim();
  if(!['BUY','SELL','WAIT'].includes(finalDecision)||!finalSummary){
-  providerStatus.SYNTHESIS={ok:false,provider:gemini.name,error:'Rapport d’arbitrage incomplet ou décision invalide',code:'INVALID_FINAL_SYNTHESIS'};
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Gemini',error:providerStatus.SYNTHESIS.error}};
-  return {data:{decision:'WAIT',summary:'La réponse Gemini ne respecte pas le contrat de synthèse. Analyse suspendue.',marketReading:'Aucune décision directionnelle ne sera publiée sur un rapport final incomplet.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse Gemini valide'],collaboration},provider:'AUREVIA · synthèse suspendue'};
+  providerStatus.SYNTHESIS={ok:false,provider:finalProvider.provider.name,error:'Rapport d’arbitrage incomplet ou décision invalide',code:'INVALID_FINAL_SYNTHESIS'};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:finalProvider.provider.name,error:providerStatus.SYNTHESIS.error}};
+  return {data:{decision:'WAIT',summary:'La synthèse finale ne respecte pas le contrat. Analyse suspendue.',marketReading:'Aucune décision directionnelle publiée sur un rapport final incomplet.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse finale valide'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
- providerStatus.SYNTHESIS={ok:true,provider:gemini.name,model:gemini.model,latencyMs:Date.now()-started,usage:finalReport._providerDiagnostics?.usage||null};
  const veto=finalReport.veto===true||finalReport.riskLevel==='CRITICAL';
  const decision=veto?'WAIT':dir(finalReport);
- const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:gemini.name,decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
+ const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:finalProvider.provider.name,finalSynthesizerFallbackFrom:finalProvider.id==='gemini'?null:'Gemini',decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
  // A critical veto must suppress every actionable candidate, not only change the headline decision.
  const publishableReport=veto?{...finalReport,buy:null,sell:null}:{...finalReport};
- return {data:{...publishableReport,decision,collaboration},provider:'AUREVIA · Gemini synthèse finale',model:gemini.model,attempts:[]};
+ return {data:{...publishableReport,decision,collaboration},provider:finalProvider.id==='gemini'?'AUREVIA · Gemini synthèse finale':'AUREVIA · synthèse de secours ('+finalProvider.provider.name+')',model:finalProvider.provider.model,attempts:[]};
 }
 
 export function validateM5History(candles,nowMs=Date.now()){
