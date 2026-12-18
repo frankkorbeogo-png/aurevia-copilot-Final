@@ -225,7 +225,7 @@ export async function runAureviaCollaboration({messages}){
  const COLLABORATION_BUDGET_MS=56000;
  const STAGE_TIMEOUTS={cloudflare:6500,zai:6500,groq:4000,openrouter:6500};
  const SYNTHESIS_TIMEOUT_MS=7500;
- const SYNTHESIS_FALLBACK_TIMEOUT_MS=4500;
+ const SYNTHESIS_FALLBACK_TIMEOUT_MS=3500;
  const compactFrame=(tf)=>{
   const f=frames[tf]||{};
   return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
@@ -239,7 +239,7 @@ export async function runAureviaCollaboration({messages}){
  };
  const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
  const FALLBACKS={H4:['openrouter'],H1:['openrouter','cloudflare'],M30:['cloudflare','openrouter'],M15:['groq','cloudflare']};
- const FALLBACK_TIMEOUT_MS=3500;
+ const FALLBACK_TIMEOUT_MS=2000;
  const run=async(tf,id,prior)=>{
   const primary=ps[id];
   const fallbackIds=FALLBACKS[tf]||[];
