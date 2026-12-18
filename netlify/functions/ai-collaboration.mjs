@@ -262,7 +262,8 @@ export async function runAureviaCollaboration({messages}){
    const candidateId=candidates[index],candidate=ps[candidateId];
    const elapsed=Date.now()-stageStarted,available=stageBudget-elapsed;
    if(available<900)break;
-   const isPrimary=candidateId===id;\n    const timeoutMs=Math.min(isPrimary?(STAGE_TIMEOUTS[id]||3300):FALLBACK_TIMEOUT_MS,available-(candidates.length-index-1)*FALLBACK_TIMEOUT_MS);
+   const isPrimary=candidateId===id;
+    const timeoutMs=Math.min(isPrimary?(STAGE_TIMEOUTS[id]||3300):FALLBACK_TIMEOUT_MS,available-(candidates.length-index-1)*FALLBACK_TIMEOUT_MS);
    if(timeoutMs<700)continue;
    try{
     const result=await ask(candidate,messagesForAI,timeoutMs,{preserveSystem:true});
