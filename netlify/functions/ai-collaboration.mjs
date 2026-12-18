@@ -262,18 +262,18 @@ export async function runAureviaCollaboration({messages}){
    const candidateId=candidates[index],candidate=ps[candidateId];
    const elapsed=Date.now()-stageStarted,available=stageBudget-elapsed;
    if(available<900)break;
-   const timeoutMs=Math.min(index===0?(STAGE_TIMEOUTS[id]||3300):FALLBACK_TIMEOUT_MS,available-(candidates.length-index-1)*FALLBACK_TIMEOUT_MS);
+   const isPrimary=candidateId===id;\n    const timeoutMs=Math.min(isPrimary?(STAGE_TIMEOUTS[id]||3300):FALLBACK_TIMEOUT_MS,available-(candidates.length-index-1)*FALLBACK_TIMEOUT_MS);
    if(timeoutMs<700)continue;
    try{
     const result=await ask(candidate,messagesForAI,timeoutMs,{preserveSystem:true});
     const validated=validateAnalystReport(result,tf);
-    const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:candidate.name,model:candidate.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-stageStarted,fallbackFrom:index?primary?.name||id:null};
+    const report={...validated,_providerDiagnostics:result._providerDiagnostics,timeframe:tf,provider:candidate.name,model:candidate.model,candleCount:frames[tf].candles.length,periodStart:frames[tf].periodStart||null,periodEnd:frames[tf].periodEnd||null,latencyMs:Date.now()-stageStarted,fallbackFrom:isPrimary?null:primary?.name||id};
     reports[tf]=report;
-    providerStatus[tf]={ok:true,provider:candidate.name,model:candidate.model,latencyMs:report.latencyMs,fallbackFrom:index?(primary?.name||id):null,primaryError:failures[0]?.error||null,fallbackAttempts:failures,usage:result._providerDiagnostics?.usage||null};
+    providerStatus[tf]={ok:true,provider:candidate.name,model:candidate.model,latencyMs:report.latencyMs,fallbackFrom:isPrimary?null:primary?.name||id,primaryError:failures[0]?.error||null,fallbackAttempts:failures,usage:result._providerDiagnostics?.usage||null};
     return report;
    }catch(e){
     failures.push({provider:candidate.name,model:candidate.model,error:clean(e.message||'Erreur fournisseur',180),code:e.code||null,latencyMs:Date.now()-stageStarted,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null});
-    if(index===0)providerStatus[tf]={ok:false,provider:candidate.name,error:failures.at(-1).error,code:e.code||null,latencyMs:Date.now()-stageStarted,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null,fallbackPending:candidates.length>1};
+    if(isPrimary)providerStatus[tf]={ok:false,provider:candidate.name,error:failures.at(-1).error,code:e.code||null,latencyMs:Date.now()-stageStarted,timeoutMs,diagnostics:e.diagnostics||e.networkDiagnostics||null,fallbackPending:candidates.length>1};
    }
   }
   providerStatus[tf]={ok:false,provider:primary?.name||id,error:failures.at(-1)?.error||'Aucun fournisseur de secours disponible',code:failures.at(-1)?.code||'FALLBACK_EXHAUSTED',latencyMs:Date.now()-stageStarted,fallbackAttempts:failures};
