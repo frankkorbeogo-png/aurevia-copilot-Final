@@ -253,7 +253,7 @@ export async function runAureviaCollaboration({messages}){
   const stageStarted=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
   const stageIndex=order.findIndex(([stage])=>stage===tf);
-  const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[laterTf,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300)+((FALLBACKS[laterTf]||[]).length?FALLBACK_TIMEOUT_MS:0),0);
+  const laterAnalystBudget=order.slice(stageIndex+1).reduce((sum,[laterTf,laterId])=>sum+(STAGE_TIMEOUTS[laterId]||3300)+FALLBACK_TIMEOUT_MS*(FALLBACKS[laterTf]||[]).length,0);
   const reservedForLater=laterAnalystBudget+SYNTHESIS_TIMEOUT_MS+SYNTHESIS_FALLBACK_TIMEOUT_MS*2+900;
   const stageBudget=Math.min((STAGE_TIMEOUTS[id]||3300)+FALLBACK_TIMEOUT_MS*candidates.length,remaining-reservedForLater);
   if(stageBudget<900){providerStatus[tf]={ok:false,provider:primary?.name||id,error:'Budget global insuffisant avant cette étape',code:'BUDGET_EXHAUSTED',latencyMs:0,timeoutMs:0};return null;}
@@ -290,7 +290,7 @@ export async function runAureviaCollaboration({messages}){
   prior.push({timeframe:tf,provider:report.provider,report});
  }
  const synthesisCandidates=[{id:'gemini',provider:ps.gemini},{id:'openrouter',provider:ps.openrouter},{id:'cloudflare',provider:ps.cloudflare}].filter(x=>x.provider);
- const finalPrompt=arbitrationPrompt()+' Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.
+ const finalPrompt=arbitrationPrompt()+' Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
  const remainingForSynthesis=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
  if(remainingForSynthesis<1200||!synthesisCandidates.length){
   const error=!synthesisCandidates.length?'Aucun arbitre final configuré':'Budget global de collaboration épuisé';
