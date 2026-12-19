@@ -25,7 +25,7 @@ function boundedValue(value,{depth=0,maxDepth=2,arrayLimit=5,stringLimit=420}={}
  return undefined;
 }
 function compactCandleHistory(candles,{precision=7,withTimestamps=true}={}){
- if(!Array.isArray(candles)||candles.length<30||candles.length>CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique OHLC invalide : entre 30 et 500 bougies sont autorisées.'),{code:'FRAME_HISTORY_INCOMPLETE'});
+ if(!Array.isArray(candles)||candles.length<250||candles.length>CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique OHLC invalide : entre 30 et 500 bougies sont autorisées.'),{code:'FRAME_HISTORY_INCOMPLETE'});
  const rows=[];let previousTime=null;
  for(const candle of candles){
   const tRaw=Array.isArray(candle)?candle[0]:candle?.t;
@@ -224,7 +224,7 @@ export async function runAureviaCollaboration({messages}){
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
   if(!Array.isArray(candles)||candles.length<30||candles.length>CANDLE_HISTORY_SIZE)
-   throw Object.assign(new Error(tf+' : entre 30 et 500 bougies OHLC valides sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:30,maximum:CANDLE_HISTORY_SIZE});
+   throw Object.assign(new Error(tf+' : entre 250 et 500 bougies OHLC valides sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:250,maximum:CANDLE_HISTORY_SIZE});
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
