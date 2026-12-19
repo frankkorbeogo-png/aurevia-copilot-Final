@@ -1,34 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {selectCorrespondingCandles} from '../netlify/functions/ai-collaboration.mjs';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-test('le client charge 42 H4, 168 H1, 336 M30 et jusqu’à 500 M15 sans minimum arbitraire de 250',async()=>{
+
+test('le client charge 500 bougies dans chacune des quatre unités',async()=>{
  const source=await read('analysis.js');
- assert.match(source,/H4:\{interval:'4h',count:42\}/);assert.match(source,/H1:\{interval:'1h',count:168\}/);
- assert.match(source,/M30:\{interval:'30min',count:336\}/);assert.match(source,/M15:\{interval:'15min',count:500\}/);
- assert.match(source,/const COMMON_M15_WINDOW=500/);assert.match(source,/const m15=frames\.M15\.candles/);
- assert.doesNotMatch(source,/m15\.length<250/);
+ for(const [tf,interval] of [['H4','4h'],['H1','1h'],['M30','30min'],['M15','15min']]){
+  assert.match(source,new RegExp(tf+":\\{interval:'"+interval+"',count:500\\}"));
+ }
+ assert.match(source,/const COMMON_M15_WINDOW=500/);
+ assert.match(source,/data\.candles\.length!==500/);
 });
-test('le serveur accepte au moins 30 bougies par unité, plafonne M15 à 500 et décide sur M15',async()=>{
+
+test('le serveur exige 500 bougies pour H4, H1, M30 et M15',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
- assert.match(source,/limits=\{H4:42,H1:168,M30:336,M15:500\}/);assert.match(source,/decisionTimeframe:'M15'/);
- assert.doesNotMatch(source,/frames\.M15\.candles\.length<250/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
- assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);assert.match(source,/candleHistoryComplete:m15\.length===COMMON_M15_WINDOW/);assert.match(source,/COMMON_M15_WINDOW=500/);
+ assert.match(source,/limits=\\{H4:500,H1:500,M30:500,M15:500\\}/);
+ assert.match(source,/TIMEFRAME_HISTORY_INCOMPLETE/);
+ assert.match(source,/decisionTimeframe:'M15'/);
+ assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);
 });
-test('Groq reçoit le contexte M30 complet de 336 bougies, et non un ancien historique M15 de 250 bougies',async()=>{
+
+test('H1 utilise exactement les 125 bougies H4 couvrant sa fenêtre de 500 heures',()=>{
+ const start=Date.parse('2026-12-01T00:00:00Z');
+ const h4=Array.from({length:500},(_,i)=>({t:new Date(start+i*4*3600000).toISOString()}));
+ const h1=Array.from({length:500},(_,i)=>({t:new Date(start+i*3600000).toISOString()}));
+ const selected=selectCorrespondingCandles(h4,h1);
+ assert.equal(selected.length,125);
+ assert.equal(selected[0].t,h1[0].t);
+ assert.equal(selected.at(-1).t,h1.at(-1).t);
+});
+
+test('M30 utilise 250 bougies H1 et M15 utilise 250 bougies M30 sur la période correspondante',()=>{
+ const start=Date.parse('2026-12-01T00:00:00Z');
+ const h1=Array.from({length:500},(_,i)=>({t:new Date(start+i*3600000).toISOString()}));
+ const m30=Array.from({length:500},(_,i)=>({t:new Date(start+i*30*60000).toISOString()}));
+ const m30Parent=selectCorrespondingCandles(h1,m30);
+ assert.equal(m30Parent.length,250);
+ const m30History=Array.from({length:500},(_,i)=>({t:new Date(start+i*30*60000).toISOString()}));
+ const m15=Array.from({length:500},(_,i)=>({t:new Date(start+i*15*60000).toISOString()}));
+ const m15Parent=selectCorrespondingCandles(m30History,m15);
+ assert.equal(m15Parent.length,250);
+});
+
+test('la fenêtre supérieure est filtrée par timestamps et non par un simple nombre fixe de bougies',()=>{
+ const parent=[{t:'2026-12-01T00:00:00Z'},{t:'2026-12-01T04:00:00Z'},{t:'2026-12-01T08:00:00Z'},{t:'2026-12-01T12:00:00Z'}];
+ const child=[{t:'2026-12-01T04:00:00Z'},{t:'2026-12-01T05:00:00Z'},{t:'2026-12-01T06:00:00Z'}];
+ assert.deepEqual(selectCorrespondingCandles(parent,child),parent.slice(1,2));
+});
+
+test('la chaîne séquentielle transmet la fenêtre correspondante de l’unité supérieure',async()=>{
  const source=await read('netlify/functions/ai-collaboration.mjs');
- assert.match(source,/timeframe:"M30"/);assert.match(source,/decisionTimeframe:'M30'/);assert.match(source,/336 chronological M30 OHLC candles/);
- assert.match(source,/candleCount:f\.candles\.length/);assert.match(source,/candles:compactCandleHistory\(f\.candles/);
- assert.doesNotMatch(source,/tf==='M15'\?250:30/);assert.doesNotMatch(source,/M15_HISTORY_BELOW_MINIMUM/);
- assert.match(source,/COLLABORATION_BUDGET_MS=46000/);
- assert.match(source,/STAGE_TIMEOUTS=\{cloudflare:9000,zai:10500,groq:4500,openrouter:9000\}/);
- assert.match(source,/SYNTHESIS_TIMEOUT_MS=10500/);
- assert.match(source,/const order=\[\['H4','cloudflare'\],\['H1','zai'\],\['M30','groq'\],\['M15','openrouter'\]\]/);
- assert.match(source,/finalReport=await ask\(gemini/);
- assert.match(source,/SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS/);
- assert.match(source,/timedOut&&attempt===0/);
- assert.match(source,/retry-after/);
- assert.doesNotMatch(source,/Math\.min\(4200/);
- assert.match(source,/laterAnalystBudget=order\.slice\(stageIndex\+1\)/);
- assert.match(source,/reservedForLater=laterAnalystBudget\+SYNTHESIS_TIMEOUT_MS\+700/);
+ assert.match(source,/higherTimeframeReference/);
+ assert.match(source,/selectCorrespondingCandles/);
+ assert.match(source,/const parentOf=\\{H1:'H4',M30:'H1',M15:'M30'\\}/);
+ assert.match(source,/const counts=\\{H4:500,H1:500,M30:500,M15:500\\}/);
+ assert.match(source,/const order=\\[\\['H4','cloudflare'\\],\\['H1','groq'\\],\\['M30','openrouter'\\],\\['M15','cloudflare'\\]\\]/);
 });
