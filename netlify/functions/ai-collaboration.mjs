@@ -211,7 +211,7 @@ const dir=x=>['BUY','SELL','WAIT'].includes(String(x?.decision||'').toUpperCase(
 const arr=x=>Array.isArray(x)?x.slice(0,10).map(v=>clean(v,240)).filter(Boolean):[];
 export async function runAureviaCollaboration({messages}){
  const ps=Object.fromEntries(configuredAIProviders().map(p=>[p.id,p]));
- const order=[['H4','cloudflare'],['H1','zai'],['M30','groq'],['M15','openrouter']];
+ const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']];
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
  const frames=market.frames||{};
  const counts={H4:42,H1:168,M30:336,M15:500};
@@ -238,7 +238,7 @@ export async function runAureviaCollaboration({messages}){
    lastClose:f.candles.at(-1)?.close??null};
  };
  const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
- const FALLBACKS={H4:['openrouter'],H1:['groq','cloudflare'],M30:['cloudflare','openrouter'],M15:['groq','cloudflare']};
+ const FALLBACKS={H4:['groq','openrouter'],H1:['openrouter','cloudflare'],M30:['cloudflare','groq'],M15:['groq','openrouter']};
  const FALLBACK_TIMEOUT_MS=1500;
  const run=async(tf,id,prior)=>{
   const primary=ps[id];
@@ -285,17 +285,17 @@ export async function runAureviaCollaboration({messages}){
   const report=await run(tf,id,prior);
   if(!report){
    const missing={timeframe:tf,provider:id,error:providerStatus[tf]?.error||'Analyse indisponible'};
-   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
+   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
    return {data:{decision:'WAIT',summary:'Analyse séquentielle incomplète : '+tf+' indisponible.',marketReading:'Aucune conclusion directionnelle finale sans les quatre rapports successifs.',buy:null,sell:null,risks:[missing.error],missingData:[tf],collaboration},provider:'AUREVIA · chaîne séquentielle',attempts:Object.values(providerStatus)};
   }
   prior.push({timeframe:tf,provider:report.provider,report});
  }
- const synthesisCandidates=[{id:'gemini',provider:ps.gemini},{id:'openrouter',provider:ps.openrouter},{id:'cloudflare',provider:ps.cloudflare}].filter(x=>x.provider);
+ const synthesisCandidates=[{id:'openrouter',provider:ps.openrouter},{id:'cloudflare',provider:ps.cloudflare},{id:'groq',provider:ps.groq}].filter(x=>x.provider);
  const finalPrompt=arbitrationPrompt()+' Réponds en JSON valide : {decision,summary,marketReading,noScenarioReason,watchDirectives:[{condition,expectedReaction,confirmation,invalidation}],buy,sell,risks:[],missingData:[],agreements:[],disagreements:[],criticalBlockers:[],riskLevel,veto,vetoReason,confidenceScore,synthesisReason}. Les scénarios BUY/SELL doivent respecter le format {direction,entryZone:{low,high},entry,stopLoss,takeProfits:[],orderType,triggerPrice,limitPrice,confirmationScore,scoreComponents:[{label,passed,weight,reasoning}],estimatedWinRate,probabilityRationale,reason,humanReasoning,activationConditions:[],entryTrigger,invalidation}.';
  const remainingForSynthesis=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
  if(remainingForSynthesis<1200||!synthesisCandidates.length){
   const error=!synthesisCandidates.length?'Aucun arbitre final configuré':'Budget global de collaboration épuisé';
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'gemini',error}};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'gemini',error}};
   return {data:{decision:'WAIT',summary:'Synthèse finale impossible : '+error+'.',marketReading:'Aucune décision finale sans arbitrage validé.',buy:null,sell:null,risks:[error],missingData:['Synthèse finale'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const synthesisStarted=Date.now(),synthesisFailures=[];
@@ -317,25 +317,25 @@ export async function runAureviaCollaboration({messages}){
  }
  if(!finalProvider||!validatedFinal){
   const primaryFailure=synthesisFailures[0]||{error:'Aucun arbitre final n’a répondu',code:'SYNTHESIS_UNAVAILABLE'};
-  providerStatus.SYNTHESIS={ok:false,provider:'Gemini',error:primaryFailure.error,code:primaryFailure.code,fallbackAttempts:synthesisFailures};
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'Gemini + secours',error:primaryFailure.error}};
+  providerStatus.SYNTHESIS={ok:false,provider:'OpenRouter',error:primaryFailure.error,code:primaryFailure.code,fallbackAttempts:synthesisFailures};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'OpenRouter + secours',error:primaryFailure.error}};
   return {data:{decision:'WAIT',summary:'Les quatre analyses sont disponibles, mais aucun arbitre final n’a produit une synthèse valide.',marketReading:'Aucune décision directionnelle ne sera publiée sans synthèse contrôlée.',buy:null,sell:null,risks:synthesisFailures.map(x=>x.error),missingData:['Synthèse finale valide'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  finalReport=validatedFinal;
- providerStatus.SYNTHESIS={ok:true,provider:finalProvider.provider.name,model:finalProvider.provider.model,latencyMs:Date.now()-synthesisStarted,fallbackFrom:finalProvider.id==='gemini'?null:'Gemini',primaryError:synthesisFailures[0]?.error||null,fallbackAttempts:synthesisFailures,usage:finalReport._providerDiagnostics?.usage||null};
+ providerStatus.SYNTHESIS={ok:true,provider:finalProvider.provider.name,model:finalProvider.provider.model,latencyMs:Date.now()-synthesisStarted,fallbackFrom:finalProvider.id==='openrouter'?null:'OpenRouter',primaryError:synthesisFailures[0]?.error||null,fallbackAttempts:synthesisFailures,usage:finalReport._providerDiagnostics?.usage||null};
  const finalDecision=String(finalReport.decision).toUpperCase();
  const finalSummary=String(finalReport.summary||'').trim();
  if(!['BUY','SELL','WAIT'].includes(finalDecision)||!finalSummary){
   providerStatus.SYNTHESIS={ok:false,provider:finalProvider.provider.name,error:'Rapport d’arbitrage incomplet ou décision invalide',code:'INVALID_FINAL_SYNTHESIS'};
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:finalProvider.provider.name,error:providerStatus.SYNTHESIS.error}};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:finalProvider.provider.name,error:providerStatus.SYNTHESIS.error}};
   return {data:{decision:'WAIT',summary:'La synthèse finale ne respecte pas le contrat. Analyse suspendue.',marketReading:'Aucune décision directionnelle publiée sur un rapport final incomplet.',buy:null,sell:null,risks:[providerStatus.SYNTHESIS.error],missingData:['Synthèse finale valide'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const veto=finalReport.veto===true||finalReport.riskLevel==='CRITICAL';
  const decision=veto?'WAIT':dir(finalReport);
- const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Z.AI H1','Groq M30','OpenRouter M15','Gemini principal avec secours OpenRouter/Cloudflare'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:finalProvider.provider.name,finalSynthesizerFallbackFrom:finalProvider.id==='gemini'?null:'Gemini',decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
+ const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:true,finalSynthesizer:finalProvider.provider.name,finalSynthesizerFallbackFrom:finalProvider.id==='openrouter'?null:'OpenRouter',decisionAfterSynthesis:decision,decisionBeforeVeto:dir(finalReport),veto,vetoReason:clean(finalReport.vetoReason||'',500),synthesisReason:clean(finalReport.synthesisReason||finalReport.summary||'',1400),agreements:arr(finalReport.agreements),disagreements:arr(finalReport.disagreements),criticalBlockers:arr(finalReport.criticalBlockers),confidenceScore:clamp(finalReport.confidenceScore)};
  // A critical veto must suppress every actionable candidate, not only change the headline decision.
  const publishableReport=veto?{...finalReport,buy:null,sell:null}:{...finalReport};
- return {data:{...publishableReport,decision,collaboration},provider:finalProvider.id==='gemini'?'AUREVIA · Gemini synthèse finale':'AUREVIA · synthèse de secours ('+finalProvider.provider.name+')',model:finalProvider.provider.model,attempts:[]};
+ return {data:{...publishableReport,decision,collaboration},provider:finalProvider.id==='openrouter'?'AUREVIA · OpenRouter synthèse finale':'AUREVIA · synthèse de secours ('+finalProvider.provider.name+')',model:finalProvider.provider.model,attempts:[]};
 }
 
 export function validateM5History(candles,nowMs=Date.now()){
