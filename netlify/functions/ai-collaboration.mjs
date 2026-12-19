@@ -223,15 +223,15 @@ export async function runAureviaCollaboration({messages}){
  const frames=market.frames||{};
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
-  if(!Array.isArray(candles)||candles.length<30||candles.length>CANDLE_HISTORY_SIZE)
+  if(!Array.isArray(candles)||candles.length<250||candles.length>CANDLE_HISTORY_SIZE)
    throw Object.assign(new Error(tf+' : entre 250 et 500 bougies OHLC valides sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:250,maximum:CANDLE_HISTORY_SIZE});
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
- const COLLABORATION_BUDGET_MS=46000;
- const STAGE_TIMEOUTS={cloudflare:5500,groq:3500,openrouter:5500};
- const SYNTHESIS_TIMEOUT_MS=5500;
- const SYNTHESIS_FALLBACK_TIMEOUT_MS=3000;
+ const COLLABORATION_BUDGET_MS=53000;
+ const STAGE_TIMEOUTS={cloudflare:6500,groq:4000,openrouter:6500};
+ const SYNTHESIS_TIMEOUT_MS=6500;
+ const SYNTHESIS_FALLBACK_TIMEOUT_MS=2500;
  const compactFrame=(tf,candleOverride=null,includeDerived=true)=>{
   const f=frames[tf]||{},sourceCandles=Array.isArray(candleOverride)?candleOverride:f.candles;
   return {timeframe:tf,candleCount:sourceCandles.length,periodStart:sourceCandles[0]?.t||f.periodStart||null,periodEnd:sourceCandles.at(-1)?.t||f.periodEnd||null,
@@ -246,7 +246,7 @@ export async function runAureviaCollaboration({messages}){
  const parentOf={H1:'H4',M30:'H1',M15:'M30'};
  const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Pour H1/M30/M15, utilise aussi la fenêtre OHLC de l’unité supérieure jointe au payload : elle est extraite par timestamps pour correspondre à la période exacte de tes 500 bougies. Compare les structures sur cette période commune, sans utiliser les bougies supérieures hors fenêtre comme preuve de confirmation. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
  const FALLBACKS={H4:['groq','openrouter'],H1:['openrouter','cloudflare'],M30:['cloudflare','groq'],M15:['groq','openrouter']};
- const FALLBACK_TIMEOUT_MS=1500;
+ const FALLBACK_TIMEOUT_MS=2000;
  const run=async(tf,id,prior)=>{
   const primary=ps[id];
   const fallbackIds=FALLBACKS[tf]||[];
