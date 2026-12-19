@@ -22,7 +22,7 @@ async function fetchProvider(symbol,interval,outputsize,key){
   return {failure:providerFailure(status,message)};
  }
  const candles=data.values.map(v=>({time:v.datetime,open:Number(v.open),high:Number(v.high),low:Number(v.low),close:Number(v.close),volume:v.volume==null?null:Number(v.volume)})).filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)).reverse();
- if(candles.length<30)return {failure:{statusCode:502,code:'TWELVEDATA_HISTORY_SHORT',retryable:false,error:'Historique OHLC insuffisant.',detail:`Seulement ${candles.length} bougies valides reçues.`}};
+ if(candles.length<250)return {failure:{statusCode:502,code:'TWELVEDATA_HISTORY_SHORT',retryable:false,error:'Historique OHLC insuffisant.',detail:`Seulement ${candles.length} bougies valides reçues (250 minimum).`}};
  const value={symbol,interval,candles,timezone:'UTC',exchangeTimezone:data.meta?.exchange_timezone||null,fetchedAt:new Date().toISOString(),source:'Twelve Data',stale:false};
  return {value};
 }
@@ -30,7 +30,7 @@ export async function handler(event){
  if(event.httpMethod==='OPTIONS')return {statusCode:204,headers:{'access-control-allow-origin':'same-origin','access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'content-type'}};
  if(event.httpMethod!=='GET')return json(405,{error:'Méthode non autorisée.'});
  let context;try{context=await verifyBearerUser(event);await assertActiveSession(context);}catch(error){return json(error.statusCode||401,{error:error.message||'Connexion requise.',code:error.code||null});}
- const params=new URLSearchParams(event.rawQuery||'');const symbol=(params.get('symbol')||'').toUpperCase();const interval=params.get('interval')||'5min';const requestedSize=Number(params.get('outputsize')||250);if(!Number.isInteger(requestedSize)||requestedSize<30)return json(400,{error:'Taille d’historique invalide.'});const outputsize=Math.min(500,Math.max(50,requestedSize));
+ const params=new URLSearchParams(event.rawQuery||'');const symbol=(params.get('symbol')||'').toUpperCase();const interval=params.get('interval')||'5min';const requestedSize=Number(params.get('outputsize')||250);if(!Number.isInteger(requestedSize)||requestedSize<250)return json(400,{error:'Taille d’historique invalide : minimum 250, maximum 500 bougies.'});const outputsize=Math.min(500,Math.max(250,requestedSize));
  if(!ALLOWED.has(symbol)||!INTERVALS.has(interval))return json(400,{error:'Instrument ou intervalle non autorisé.'});
  const marketStatus=getMarketStatus(symbol);if(!marketStatus.tradable)return json(409,{error:marketStatus.reason||'Marché fermé. Les nouvelles données et analyses sont suspendues jusqu’à la réouverture.',code:'MARKET_CLOSED',marketStatus});
  const cacheKey=`${symbol}:${interval}:${outputsize}`,cached=cache.get(cacheKey),now=Date.now(),cacheAge=cached?now-cached.at:Infinity;
