@@ -1137,8 +1137,8 @@ $('addTradeBtn').addEventListener('click',()=>{const dialog=$('tradeDialog');$('
         const fallbackText=Array.isArray(item.fallbacks)?'Secours : '+item.fallbacks.map(f=>f.provider+(f.configured?(f.testOk?' ✓':' · non validé'):' · non configuré')).join(' → '):null;const detail=[item.role,item.error,item.httpStatus?'HTTP '+item.httpStatus:null,fallbackText].filter(Boolean).join(' · ')||'Réponse JSON de test valide.';
         return '<tr><td>'+escapeText(item.label||item.id)+'</td><td>'+escapeText(item.model||'—')+'</td><td><span class="admin-state '+(item.ok?'is-online':'is-offline')+'">'+escapeText(state)+'</span></td><td>'+(Number.isFinite(Number(item.latencyMs))?escapeText(String(item.latencyMs)+' ms'):'—')+'</td><td>'+escapeText(detail)+'</td></tr>';
       }).join('')||'<tr><td colspan="5" class="empty-cell">Aucun résultat retourné.</td></tr>';
-      const ok=(result.results||[]).filter(item=>item.ok).length,total=(result.results||[]).length;
-      status.textContent='Test terminé · '+ok+'/'+total+' rôles de la chaîne sont opérationnels · '+(result.checkedAt?new Date(result.checkedAt).toLocaleString('fr-FR'):'');
+      const ok=(result.results||[]).filter(item=>item.ok).length,total=(result.results||[]).length;const roleCount=(result.roles||[]).length;
+      status.textContent='Test terminé · '+ok+'/'+total+' fournisseurs répondent ; '+roleCount+' rôles sont configurés · '+(result.checkedAt?new Date(result.checkedAt).toLocaleString('fr-FR'):'');
       status.dataset.state=ok===total?'ready':ok?'warning':'error';
     }catch(error){status.textContent='Diagnostic impossible : '+error.message;status.dataset.state='error';rows.innerHTML='<tr><td colspan="5" class="empty-cell">Le serveur n’a pas pu exécuter le diagnostic.</td></tr>';}
     finally{button.disabled=false;}
