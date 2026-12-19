@@ -25,7 +25,7 @@ function boundedValue(value,{depth=0,maxDepth=2,arrayLimit=5,stringLimit=420}={}
  return undefined;
 }
 function compactCandleHistory(candles,{precision=7,withTimestamps=true}={}){
- if(!Array.isArray(candles)||candles.length<250||candles.length>CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique OHLC invalide : entre 30 et 500 bougies sont autorisées.'),{code:'FRAME_HISTORY_INCOMPLETE'});
+ if(!Array.isArray(candles)||candles.length<250||candles.length>CANDLE_HISTORY_SIZE)throw Object.assign(new Error('Historique OHLC invalide : entre 250 et 500 bougies sont autorisées.'),{code:'FRAME_HISTORY_INCOMPLETE'});
  const rows=[];let previousTime=null;
  for(const candle of candles){
   const tRaw=Array.isArray(candle)?candle[0]:candle?.t;
