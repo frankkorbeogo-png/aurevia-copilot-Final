@@ -4,21 +4,23 @@ import {readFile} from 'node:fs/promises';
 import {selectCorrespondingCandles} from '../netlify/functions/ai-collaboration.mjs';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 
-test('le client charge 500 bougies dans chacune des quatre unités',async()=>{
+test('le client demande jusqu’à 500 bougies dans chacune des quatre unités',async()=>{
  const source=await read('analysis.js');
  for(const [tf,interval] of [['H4','4h'],['H1','1h'],['M30','30min'],['M15','15min']]){
   assert.match(source,new RegExp(tf+":\\{interval:'"+interval+"',count:500\\}"));
  }
- assert.match(source,/const COMMON_M15_WINDOW=500/);
- assert.match(source,/data\.candles\.length!==500/);
+ assert.doesNotMatch(source,/const COMMON_M15_WINDOW=500/);
+ assert.doesNotMatch(source,/data\.candles\.length!==500/);
+ assert.match(source,/outputsize<250/);
+ assert.match(source,/selected\.length<250/);
 });
 
-test('le serveur exige 500 bougies pour H4, H1, M30 et M15',async()=>{
+test('le serveur accepte 250 à 500 bougies pour H4, H1, M30 et M15',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
  assert.ok(source.includes('limits={H4:500,H1:500,M30:500,M15:500}'));
- assert.match(source,/TIMEFRAME_HISTORY_INCOMPLETE/);
+ assert.match(source,/candles\.length<250/);
  assert.match(source,/decisionTimeframe:'M15'/);
- assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);
+ assert.match(source,/candleHistoryTarget:MAX_M15_WINDOW/);
 });
 
 test('H1 utilise exactement les 125 bougies H4 couvrant sa fenêtre de 500 heures',()=>{
