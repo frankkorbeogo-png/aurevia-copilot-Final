@@ -15,7 +15,7 @@ test('le client charge 500 bougies dans chacune des quatre unités',async()=>{
 
 test('le serveur exige 500 bougies pour H4, H1, M30 et M15',async()=>{
  const source=await read('netlify/functions/ai-analysis.mjs');
- assert.match(source,/limits=\\{H4:500,H1:500,M30:500,M15:500\\}/);
+ assert.ok(source.includes('limits={H4:500,H1:500,M30:500,M15:500}'));
  assert.match(source,/TIMEFRAME_HISTORY_INCOMPLETE/);
  assert.match(source,/decisionTimeframe:'M15'/);
  assert.match(source,/candleHistoryTarget:COMMON_M15_WINDOW/);
@@ -53,7 +53,7 @@ test('la chaîne séquentielle transmet la fenêtre correspondante de l’unité
  const source=await read('netlify/functions/ai-collaboration.mjs');
  assert.match(source,/higherTimeframeReference/);
  assert.match(source,/selectCorrespondingCandles/);
- assert.match(source,/const parentOf=\\{H1:'H4',M30:'H1',M15:'M30'\\}/);
- assert.match(source,/const counts=\\{H4:500,H1:500,M30:500,M15:500\\}/);
- assert.match(source,/const order=\\[\\['H4','cloudflare'\\],\\['H1','groq'\\],\\['M30','openrouter'\\],\\['M15','cloudflare'\\]\\]/);
+ assert.ok(source.includes("const parentOf={H1:'H4',M30:'H1',M15:'M30'}"));
+ assert.ok(source.includes('const counts={H4:500,H1:500,M30:500,M15:500}'));
+ assert.ok(source.includes("const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']]"));
 });
