@@ -221,11 +221,10 @@ export async function runAureviaCollaboration({messages}){
  const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']];
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
  const frames=market.frames||{};
- const counts={H4:500,H1:500,M30:500,M15:500};
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
-  if(!Array.isArray(candles)||candles.length!==counts[tf])
-   throw Object.assign(new Error(tf+' : exactement 500 bougies OHLC sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,required:counts[tf]});
+  if(!Array.isArray(candles)||candles.length<30||candles.length>CANDLE_HISTORY_SIZE)
+   throw Object.assign(new Error(tf+' : entre 30 et 500 bougies OHLC valides sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:30,maximum:CANDLE_HISTORY_SIZE});
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
