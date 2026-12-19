@@ -223,7 +223,7 @@ export async function runAureviaCollaboration({messages}){
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
  const COLLABORATION_BUDGET_MS=46000;
- const STAGE_TIMEOUTS={cloudflare:5500,zai:5500,groq:3500,openrouter:5500};
+ const STAGE_TIMEOUTS={cloudflare:5500,groq:3500,openrouter:5500};
  const SYNTHESIS_TIMEOUT_MS=5500;
  const SYNTHESIS_FALLBACK_TIMEOUT_MS=3000;
  const compactFrame=(tf)=>{
@@ -246,8 +246,7 @@ export async function runAureviaCollaboration({messages}){
   const candidates=[id,...fallbackIds].filter((candidate,index,array)=>ps[candidate]&&array.indexOf(candidate)===index);
   if(!primary){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur principal non configuré'};}
   const framePayload=compactFrame(tf);
-  // Keep the complete computed H1 structure while limiting only the raw candle payload sent to Z.AI.
-  if(tf==='H1'&&id==='zai'&&Array.isArray(framePayload.candles)&&framePayload.candles.length>96){framePayload.sentCandleCount=96;framePayload.candles=framePayload.candles.slice(-96);}
+  // Keep the complete computed H1 structure and the full validated H1 candle window for Groq.
   const payload={instrument:market.instrument,timeframe:tf,history:framePayload,previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
   const stageStarted=Date.now();
@@ -285,7 +284,7 @@ export async function runAureviaCollaboration({messages}){
   const report=await run(tf,id,prior);
   if(!report){
    const missing={timeframe:tf,provider:id,error:providerStatus[tf]?.error||'Analyse indisponible'};
-   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_GEMINI_SYNTHESIS',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
+   const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_OPENROUTER_SYNTHESIS',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter synthèse finale'],timeframeReports:reports,providerStatus,complete:false,failedStage:missing};
    return {data:{decision:'WAIT',summary:'Analyse séquentielle incomplète : '+tf+' indisponible.',marketReading:'Aucune conclusion directionnelle finale sans les quatre rapports successifs.',buy:null,sell:null,risks:[missing.error],missingData:[tf],collaboration},provider:'AUREVIA · chaîne séquentielle',attempts:Object.values(providerStatus)};
   }
   prior.push({timeframe:tf,provider:report.provider,report});
@@ -295,7 +294,7 @@ export async function runAureviaCollaboration({messages}){
  const remainingForSynthesis=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
  if(remainingForSynthesis<1200||!synthesisCandidates.length){
   const error=!synthesisCandidates.length?'Aucun arbitre final configuré':'Budget global de collaboration épuisé';
-  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'gemini',error}};
+  const collaboration={mode:'SEQUENTIAL_MULTI_TIMEFRAME_WITH_FINAL_SYNTHESIS_FAILOVER',providerOrder:['Cloudflare H4','Groq H1','OpenRouter M30','Cloudflare M15','OpenRouter principal avec secours Cloudflare/Groq'],timeframeReports:reports,providerStatus,complete:false,failedStage:{timeframe:'SYNTHESIS',provider:'openrouter',error}};
   return {data:{decision:'WAIT',summary:'Synthèse finale impossible : '+error+'.',marketReading:'Aucune décision finale sans arbitrage validé.',buy:null,sell:null,risks:[error],missingData:['Synthèse finale'],collaboration},provider:'AUREVIA · synthèse suspendue'};
  }
  const synthesisStarted=Date.now(),synthesisFailures=[];
