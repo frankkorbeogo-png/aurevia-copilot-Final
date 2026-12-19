@@ -54,7 +54,7 @@ export async function handler(event){
  const limits={H4:500,H1:500,M30:500,M15:500},minutes={H4:240,H1:60,M30:30,M15:15},MAX_M15_WINDOW=500;
  for(const tf of Object.keys(limits)){
   const f=frames[tf],candles=f?.candles;
-  if(!Array.isArray(candles)||candles.length<30||candles.length>limits[tf])return json(400,{error:tf+' : historique OHLC absent ou hors limite.',code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:limits[tf]});
+  if(!Array.isArray(candles)||candles.length<250||candles.length>limits[tf])return json(400,{error:tf+' : historique OHLC insuffisant ou hors limite.',code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:limits[tf]});
   const stamp=Date.parse(candles.at(-1)?.time||''),age=Date.now()-(stamp+minutes[tf]*60000);
   if(!Number.isFinite(stamp)||age< -5*60000||age>minutes[tf]*2.5*60000)return json(409,{error:tf+' : dernière bougie invalide ou trop ancienne.',code:'TIMEFRAME_HISTORY_STALE',timeframe:tf});
   let previous=-Infinity;
