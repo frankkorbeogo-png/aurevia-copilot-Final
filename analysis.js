@@ -46,7 +46,7 @@ async function requestAureviaAnalysis(symbol,frames,context){
  return d;
 }
 async function fetchFrame(symbol,interval,outputsize){
- if(!Number.isInteger(outputsize)||outputsize<30||outputsize>500)throw new Error('Taille d’historique invalide : fournir explicitement entre 30 et 500 bougies.');
+ if(!Number.isInteger(outputsize)||outputsize<250||outputsize>500)throw new Error('Taille d’historique invalide : fournir explicitement entre 250 et 500 bougies.');
  const token=await getAnalysisAccessToken();if(!token)throw new Error('Session AUREVIA requise pour accéder aux données de marché.');
  const url=`/api/market-data?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}`;
  const r=await fetch(url,{headers:{authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(12000)});
@@ -56,12 +56,12 @@ async function fetchFrame(symbol,interval,outputsize){
  if(data.providerCode==='TWELVEDATA_QUOTA'||data.code==='TWELVEDATA_QUOTA')retryAfter.set(symbol,Date.now()+ANALYSIS_COOLDOWN_MS);
  if(data.stale===true)throw new Error(`Cache OHLC périmé (${data.staleAgeSeconds??'?'} s) : données interdites pour l’analyse.`);
  if(!isMarketFetchFresh(data.fetchedAt,interval,Date.now()))throw new Error('Horodatage de récupération OHLC absent, futur ou trop ancien.');
- if(!Array.isArray(data.candles)||data.candles.length<30)throw new Error('Historique OHLC insuffisant ou invalide.');
+ if(!Array.isArray(data.candles)||data.candles.length<250)throw new Error('Historique OHLC insuffisant ou invalide.');
  const minutes=({'15min':15,'30min':30,'1h':60,'4h':240})[interval];
  const closed=selectClosedMarketCandles(data.candles,data.timezone||'UTC',minutes,Date.now());
  if(!closed.ok)throw new Error(closed.reason);
  const selected=closed.candles.slice(-outputsize);
- if(selected.length<30)throw new Error(`Historique ${interval} insuffisant : ${selected.length} bougies.`);
+ if(selected.length<250)throw new Error(`Historique ${interval} insuffisant : ${selected.length} bougies.`);
  return {...data,candles:selected,excludedUnclosedCandles:closed.excludedUnclosed,trimmedExcessCandles:closed.candles.length-selected.length};
 }
 export async function loadInstrumentAnalysis(symbol){
@@ -88,16 +88,10 @@ async function runInstrumentAnalysis(symbol){
   if(stale.length){latest={message:'Données multi-unités périmées',signalReason:`WAIT — bougies trop anciennes : ${stale.join(', ')}.`,decision:'WAIT',probability:null,score:null,staleFrames:stale,frames};return null;}
   // Chaque unité conserve son propre historique complet de 500 bougies clôturées.
   // L'alignement temporel entre unités est effectué côté serveur, étape par étape.
-  const COMMON_M15_WINDOW=500;
-  const m15=frames.M15.candles.slice(-COMMON_M15_WINDOW);
-  frames.M15.candles=m15;
+  const m15=frames.M15.candles;
   const startStamp=parseProviderTime(m15[0]?.time,frames.M15.timezone||'UTC');
   const endStamp=parseProviderTime(m15.at(-1)?.time,frames.M15.timezone||'UTC');
   if(!Number.isFinite(startStamp)||!Number.isFinite(endStamp))throw new Error('Fenêtre temporelle M15 non vérifiable.');
-  for(const tf of Object.keys(specs)){
-   const data=frames[tf];
-   if(data.candles.length!==500)throw new Error(`Historique ${tf} incomplet : 500 bougies attendues, ${data.candles.length} reçues.`);
-  }
   const analyses={};
   for(const [tf,data] of Object.entries(frames)){
    const candles=data.candles,structure=detectMarketStructure(candles);
@@ -118,7 +112,7 @@ async function runInstrumentAnalysis(symbol){
   const rows=Object.entries(analyses).map(([tf,a])=>({tf,candles:frames[tf].candles.length,ema200:a.indicators.ema200,rsi14:a.indicators.rsi14,bias:a.structure.bias,breaks:a.structure.breaks.map(x=>x.type).join(', ')||'—'}));
   const decision={decision:aiResult?.decision||'WAIT',reason:aiResult?.summary||aiError||'Synthèse finale indisponible.',score,probability:best?.probability??null,collaboration:aiResult?.collaboration||null,scenarios,marketReading:aiResult?.marketReading||'',noScenarioReason:aiResult?.noScenarioReason||'',watchDirectives:aiResult?.watchDirectives||[],risks:aiResult?.risks||[]};
   const higherConflict=Boolean(best&&[analyses.H4,analyses.H1,analyses.M30].some(a=>!['range','indéterminé'].includes(a.structure.bias)&&a.structure.bias!==(best.side==='BUY'?'haussier':'baissier')));
-  latest={collaboration:decision.collaboration,analysisAttestation:aiResult?.analysisAttestation||null,commonWindowM15Bars:COMMON_M15_WINDOW,providerDiagnostics,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:aiResult?.candleHistoryTarget??500,candleHistoryComplete:aiResult?.candleHistoryComplete??m15.length===500,commonWindowM15Bars:aiResult?.commonWindowM15Bars??500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
+  latest={collaboration:decision.collaboration,analysisAttestation:aiResult?.analysisAttestation||null,commonWindowM15Bars:m15.length,providerDiagnostics,candleCountM15:aiResult?.candleCountM15??m15.length,candleHistoryTarget:aiResult?.candleHistoryTarget??500,candleHistoryComplete:aiResult?.candleHistoryComplete??m15.length>=250,commonWindowM15Bars:aiResult?.commonWindowM15Bars??500,frameCandleCounts:Object.fromEntries(Object.entries(frames).map(([tf,d])=>[tf,d.candles.length])),period:{start:m15[0].time,end:m15.at(-1).time},message:aiError?'Échec de la synthèse IA':'Analyse AUREVIA · synthèse finale Cloudflare',analysisStatus:aiError?'AI_FAILED':'AI_COMPLETED',scoreSource:aiError?'none':'ai',tableMessage:'',rows,score,analysis:analyses,signalReason:`${decision.decision} : ${decision.reason}${aiError?' · '+aiError:''}`,decisionTimeframe:'M15',decision:decision.decision,decisionDetails:decision,scenarios,probability:best?.probability??null,marketReading:decision.marketReading,noScenarioReason:decision.noScenarioReason,watchDirectives:decision.watchDirectives,risks:decision.risks,higherConflict,frames,macroContext,unavailableFrames:[],staleFrames:[]};
   return {price:primary.last.close,status:aiError?'partiel':'reçu'};
  }catch(error){latest={message:'Erreur technique pendant l’analyse',tableMessage:'Les données n’ont pas pu être traitées.',signalReason:`WAIT — erreur technique : ${error.message||'erreur inconnue'}. Aucune entrée ne sera proposée sans données valides.`,decision:'WAIT',probability:null,score:null};return null;}
 }
