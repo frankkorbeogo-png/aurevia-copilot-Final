@@ -75,7 +75,7 @@ async function runInstrumentAnalysis(symbol){
  const pair=SYMBOLS[symbol];
  if(!pair){latest={message:'Instrument non pris en charge',signalReason:'WAIT : historique OHLC indisponible.',decision:'WAIT',probability:null,score:null};return null;}
  try{
-  const specs={H4:{interval:'4h',count:42},H1:{interval:'1h',count:168},M30:{interval:'30min',count:336},M15:{interval:'15min',count:500}};
+  const specs={H4:{interval:'4h',count:500},H1:{interval:'1h',count:500},M30:{interval:'30min',count:500},M15:{interval:'15min',count:500}};
   const entries=Object.entries(specs);
   const settled=await Promise.allSettled(entries.map(async([tf,s])=>[tf,await fetchFrame(pair,s.interval,s.count)]));
   const frames={},unavailable=[];
@@ -86,8 +86,8 @@ async function runInstrumentAnalysis(symbol){
   }
   const stale=Object.entries(frames).filter(([tf,d])=>!isFresh(d.candles,d.timezone,FRAME_MINUTES[tf])).map(([tf])=>tf);
   if(stale.length){latest={message:'Données multi-unités périmées',signalReason:`WAIT — bougies trop anciennes : ${stale.join(', ')}.`,decision:'WAIT',probability:null,score:null,staleFrames:stale,frames};return null;}
-  // Fenêtre commune : jusqu’aux 500 dernières bougies M15 clôturées, avec une marge H4 suffisante.
-  // Les quatre unités sont coupées au timestamp de la première de ces bougies.
+  // Chaque unité conserve son propre historique complet de 500 bougies clôturées.
+  // L'alignement temporel entre unités est effectué côté serveur, étape par étape.
   const COMMON_M15_WINDOW=500;
   const m15=frames.M15.candles.slice(-COMMON_M15_WINDOW);
   frames.M15.candles=m15;
@@ -95,9 +95,8 @@ async function runInstrumentAnalysis(symbol){
   const endStamp=parseProviderTime(m15.at(-1)?.time,frames.M15.timezone||'UTC');
   if(!Number.isFinite(startStamp)||!Number.isFinite(endStamp))throw new Error('Fenêtre temporelle M15 non vérifiable.');
   for(const tf of Object.keys(specs)){
-   const data=frames[tf],cut=data.candles.filter(c=>{const t=parseProviderTime(c.time,data.timezone||'UTC');return Number.isFinite(t)&&t>=startStamp&&t<=endStamp;});
-   if(cut.length<30)throw new Error(`Fenêtre commune insuffisante en ${tf} (${cut.length} bougies).`);
-   data.candles=cut;
+   const data=frames[tf];
+   if(data.candles.length!==500)throw new Error(`Historique ${tf} incomplet : 500 bougies attendues, ${data.candles.length} reçues.`);
   }
   const analyses={};
   for(const [tf,data] of Object.entries(frames)){
