@@ -209,6 +209,13 @@ async function ask(p,messages,timeout=18000,options={}){
 const base='Tu es une IA d’AUREVIA COPILOT. Réponds en français et en JSON valide. N’invente aucun cours, indicateur, niveau ni donnée absente. BUY, SELL ou WAIT sont les seules décisions. Les scores sur 100 mesurent la qualité de lecture/confluence, jamais une probabilité de gain.';
 const dir=x=>['BUY','SELL','WAIT'].includes(String(x?.decision||'').toUpperCase())?String(x.decision).toUpperCase():'WAIT';
 const arr=x=>Array.isArray(x)?x.slice(0,10).map(v=>clean(v,240)).filter(Boolean):[];
+export function selectCorrespondingCandles(parentCandles,childCandles){
+ if(!Array.isArray(parentCandles)||!Array.isArray(childCandles)||!childCandles.length)return [];
+ const stamp=c=>{const raw=c?.t??c?.time;return typeof raw==='number'?(raw>1e12?raw:raw*1000):Date.parse(raw||'');};
+ const start=stamp(childCandles[0]),end=stamp(childCandles.at(-1));
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return [];
+ return parentCandles.filter(c=>{const t=stamp(c);return Number.isFinite(t)&&t>=start&&t<=end;});
+}
 export async function runAureviaCollaboration({messages}){
  const ps=Object.fromEntries(configuredAIProviders().map(p=>[p.id,p]));
  const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']];
@@ -249,11 +256,7 @@ export async function runAureviaCollaboration({messages}){
   const framePayload=compactFrame(tf);
   // Keep the complete computed H1 structure and the full validated H1 candle window for Groq.
   const parentTf=parentOf[tf]||null;
-  const childStart=Date.parse(frames[tf].candles[0]?.t||frames[tf].candles[0]?.time||'');
-  const childEnd=Date.parse(frames[tf].candles.at(-1)?.t||frames[tf].candles.at(-1)?.time||'');
-  const correspondingParent=parentTf&&Number.isFinite(childStart)&&Number.isFinite(childEnd)
-   ?frames[parentTf].candles.filter(c=>{const t=Date.parse(c?.t||c?.time||'');return Number.isFinite(t)&&t>=childStart&&t<=childEnd;})
-   :[];
+  const correspondingParent=parentTf?selectCorrespondingCandles(frames[parentTf].candles,frames[tf].candles):[];
   if(parentTf&&correspondingParent.length<30)throw Object.assign(new Error(tf+' : fenêtre correspondante '+parentTf+' insuffisante.'),{code:'TIMEFRAME_ALIGNMENT_INCOMPLETE',timeframe:tf,parentTimeframe:parentTf,received:correspondingParent.length});
   const payload={instrument:market.instrument,timeframe:tf,history:framePayload,
    higherTimeframeReference:parentTf?compactFrame(parentTf,correspondingParent):null,
