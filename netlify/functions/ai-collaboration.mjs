@@ -224,8 +224,8 @@ export async function runAureviaCollaboration({messages}){
  const counts={H4:500,H1:500,M30:500,M15:500};
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
-  if(!Array.isArray(candles)||candles.length<30||candles.length>counts[tf])
-   throw Object.assign(new Error(tf+' : historique OHLC absent ou hors limite.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,minimum:30,maximum:counts[tf]});
+  if(!Array.isArray(candles)||candles.length!==counts[tf])
+   throw Object.assign(new Error(tf+' : exactement 500 bougies OHLC sont requises.'),{code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,required:counts[tf]});
  }
  const reports={}; const providerStatus={};
  const collaborationStarted=Date.now();
@@ -389,13 +389,17 @@ export async function runAureviaM5Confirmation({scenario, candles, indicators, s
  catch(e){return {confirmed:false,score:0,reason:'Groq indisponible : aucune entrée M5 proposée. '+clean(e.message,160)};}
  const criticSystem=m5Base+' Tu es l’analyste contradicteur M5. Réévalue indépendamment le prix d’entrée proposé par Groq à partir des mêmes bougies et du scénario M15. Ne valide pas par complaisance. Réponds WAIT si le prix est trop tardif, hors zone, non justifié ou incohérent avec SL/TP1. JSON: {decision:"CONFIRM|WAIT",entryPrice:null|number,score:0-100,verdict:"CONFIRME|CONTESTE",reasoning,criticalBlockers:[]}.';
  const controlSystem=m5Base+' Tu es le contrôleur indépendant M5. Vérifie indépendamment la sécurité du même prix proposé par Groq, la cohérence BUY/SELL, la zone M15, le SL, TP1, la fraîcheur des bougies et les risques de poursuite tardive. Tu disposes d’un veto. Ne te fie pas à une autre IA. JSON: {decision:"CONFIRM|WAIT",veto:false,vetoReason,score:0-100,reasoning,criticalBlockers:[]}.';
- const [reviewResult,auditResult]=await Promise.allSettled([
-  ask(openrouter,[{role:'system',content:criticSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500),
-  ask(cloudflare,[{role:'system',content:controlSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500)
- ]);
- if(reviewResult.status!=='fulfilled')return {confirmed:false,score:0,reason:'OpenRouter indisponible : contre-analyse M5 incomplète. '+clean(reviewResult.reason?.message||reviewResult.reason,160)};
- if(auditResult.status!=='fulfilled')return {confirmed:false,score:0,reason:'Cloudflare indisponible : contrôle de risque M5 incomplet. '+clean(auditResult.reason?.message||auditResult.reason,160)};
- review=reviewResult.value;audit=auditResult.value;
+ // M5 suit le même principe strictement séquentiel : Groq, puis OpenRouter, puis Cloudflare.
+ try {
+  review=await ask(openrouter,[{role:'system',content:criticSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500);
+ } catch(e) {
+  return {confirmed:false,score:0,reason:'OpenRouter indisponible : contre-analyse M5 incomplète. '+clean(e.message||e,160)};
+ }
+ try {
+  audit=await ask(cloudflare,[{role:'system',content:controlSystem},{role:'user',content:JSON.stringify({market,primaryProposal:lead})}],6500);
+ } catch(e) {
+  return {confirmed:false,score:0,reason:'Cloudflare indisponible : contrôle de risque M5 incomplet. '+clean(e.message||e,160)};
+ }
  const result=validateM5AIConsensus({scenario,lead,review,audit,atr:indicators?.atr14});
  return {...result,lastCandleAt:historyCheck.lastCandleAt,historyAgeMs:historyCheck.ageMs,providers:{groq:groq.name,openrouter:openrouter.name,cloudflare:cloudflare.name},proposal:lead,review,audit};
 }
