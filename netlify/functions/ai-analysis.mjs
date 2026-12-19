@@ -43,7 +43,7 @@ export function cleanScenario(x,side,price){
  if(rawComponents.length<5||rawComponents.length>10||!Number.isFinite(totalWeight)||totalWeight<=0)return null;
  const scoreComponents=rawComponents.map(v=>({...v,weight:Number((v.weight*100/totalWeight).toFixed(2))}));
  const score=Math.max(0,Math.min(100,Math.round(scoreComponents.filter(v=>v.passed).reduce((sum,v)=>sum+v.weight,0))));
- return {status:'IDENTIFIED',side,score,scoreComponents,confidenceLabel:'Proposition AUREVIA · à valider',entryStatus:'WAITING_TRIGGER',probability:prob===null?null:Math.round(prob),probabilityStatus:prob===null?'NON_FOURNIE':'ESTIMATION_IA_NON_CALIBREE',probabilityRationale:String(x.probabilityRationale||(prob===null?'Aucune estimation fournie.':'Estimation subjective d’AUREVIA, non calibrée statistiquement.')).slice(0,1200),pendingOrderType:orderType,triggerPrice,limitPrice,entry,entryZoneLow:low,entryZoneHigh:high,stopLoss:sl,takeProfits:tps,reason:String(x.reason||'').slice(0,3000),humanReasoning:String(x.humanReasoning||'').slice(0,5000),activationConditions:Array.isArray(x.activationConditions)?x.activationConditions.slice(0,8).map(v=>String(v).slice(0,240)):[],entryTrigger:String(x.entryTrigger||'Attendre la mitigation de la zone puis une confirmation structurelle M5.').slice(0,600),invalidation:String(x.invalidation||'Scénario invalidé si le SL ou la structure M15 est franchi.').slice(0,600),riskReward:tps.map(v=>Number((Math.abs(v-entry)/Math.abs(entry-sl)).toFixed(2))),dataBasis:'Jusqu’à 500 bougies OHLC M15 clôturées, alignées sur la fenêtre commune',warning:'Estimation IA non calibrée ; proposition indicative, aucune exécution automatique.'};
+ return {status:'IDENTIFIED',side,score,scoreComponents,confidenceLabel:'Proposition AUREVIA · à valider',entryStatus:'WAITING_TRIGGER',probability:prob===null?null:Math.round(prob),probabilityStatus:prob===null?'NON_FOURNIE':'ESTIMATION_IA_NON_CALIBREE',probabilityRationale:String(x.probabilityRationale||(prob===null?'Aucune estimation fournie.':'Estimation subjective d’AUREVIA, non calibrée statistiquement.')).slice(0,1200),pendingOrderType:orderType,triggerPrice,limitPrice,entry,entryZoneLow:low,entryZoneHigh:high,stopLoss:sl,takeProfits:tps,reason:String(x.reason||'').slice(0,3000),humanReasoning:String(x.humanReasoning||'').slice(0,5000),activationConditions:Array.isArray(x.activationConditions)?x.activationConditions.slice(0,8).map(v=>String(v).slice(0,240)):[],entryTrigger:String(x.entryTrigger||'Attendre la mitigation de la zone puis une confirmation structurelle M5.').slice(0,600),invalidation:String(x.invalidation||'Scénario invalidé si le SL ou la structure M15 est franchi.').slice(0,600),riskReward:tps.map(v=>Number((Math.abs(v-entry)/Math.abs(entry-sl)).toFixed(2))),dataBasis:'500 bougies OHLC clôturées par timeframe, avec fenêtres supérieures alignées temporellement',warning:'Estimation IA non calibrée ; proposition indicative, aucune exécution automatique.'};
 }
 export async function handler(event){
  if(event.httpMethod!=='POST')return json(405,{error:'Méthode non autorisée.'});
@@ -51,7 +51,7 @@ export async function handler(event){
  let ctx;try{ctx=await verifyBearerUser(event);await assertActiveSession(ctx);}catch(e){return json(e.statusCode||401,{error:e.message||'Session invalide.'});}
  const {instrument,frames,context={}}=body;
  if(!allowed.has(instrument)||!frames||typeof frames!=='object')return json(400,{error:'Les quatre unités H4, H1, M30 et M15 sont obligatoires.',code:'TIMEFRAME_HISTORY_INVALID'});
- const limits={H4:42,H1:168,M30:336,M15:500},minutes={H4:240,H1:60,M30:30,M15:15},COMMON_M15_WINDOW=500;
+ const limits={H4:500,H1:500,M30:500,M15:500},minutes={H4:240,H1:60,M30:30,M15:15},COMMON_M15_WINDOW=500;
  for(const tf of Object.keys(limits)){
   const f=frames[tf],candles=f?.candles;
   if(!Array.isArray(candles)||candles.length<30||candles.length>limits[tf])return json(400,{error:tf+' : historique OHLC absent ou hors limite.',code:'TIMEFRAME_HISTORY_INVALID',timeframe:tf,received:Array.isArray(candles)?candles.length:0,maximum:limits[tf]});
@@ -65,11 +65,9 @@ export async function handler(event){
   }
  }
  const commonM15=frames.M15.candles;
- if(commonM15.length>COMMON_M15_WINDOW)return json(400,{error:'La fenêtre M15 dépasse la limite de 500 bougies clôturées.',code:'COMMON_WINDOW_INVALID',maximum:COMMON_M15_WINDOW,received:commonM15.length});
- const commonStart=Date.parse(commonM15[0].time),commonEnd=Date.parse(commonM15.at(-1).time);
+ if(commonM15.length!==COMMON_M15_WINDOW)return json(400,{error:'L’historique M15 doit contenir exactement 500 bougies clôturées.',code:'COMMON_WINDOW_INVALID',maximum:COMMON_M15_WINDOW,received:commonM15.length});
  for(const tf of Object.keys(limits)){
-  const candles=frames[tf].candles,first=Date.parse(candles[0].time),last=Date.parse(candles.at(-1).time);
-  if(first<commonStart||last>commonEnd)return json(400,{error:tf+' : historique hors de la fenêtre commune M15.',code:'COMMON_WINDOW_MISMATCH',timeframe:tf});
+  if(frames[tf].candles.length!==500)return json(400,{error:tf+' : 500 bougies clôturées sont obligatoires.',code:'TIMEFRAME_HISTORY_INCOMPLETE',timeframe:tf,expected:500,received:frames[tf].candles.length});
  }
  const marketStatus=getMarketStatus(instrument);if(!marketStatus.tradable)return json(409,{error:'Marché fermé. Aucune directive de trading ne peut être générée avant la réouverture.',code:'MARKET_CLOSED',marketStatus});
  const packed={};
