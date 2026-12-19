@@ -61,12 +61,12 @@ export function validateAnalystReport(report, expectedTimeframe) {
 
 export function validateFinalSynthesis(report) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
-    throw Object.assign(new Error('Synthèse Gemini absente ou invalide.'), { code: 'INVALID_FINAL_SYNTHESIS' });
+    throw Object.assign(new Error('Synthèse finale absente ou invalide.'), { code: 'INVALID_FINAL_SYNTHESIS' });
   }
   const decision = String(report.decision || '').toUpperCase();
   const summary = String(report.summary || '').trim();
   if (!['BUY','SELL','WAIT'].includes(decision) || !summary) {
-    throw Object.assign(new Error('Décision ou résumé Gemini manquant.'), { code: 'INVALID_FINAL_SYNTHESIS' });
+    throw Object.assign(new Error('Décision ou résumé final manquant.'), { code: 'INVALID_FINAL_SYNTHESIS' });
   }
   const blockers = Array.isArray(report.criticalBlockers) ? report.criticalBlockers.filter(Boolean) : [];
   const risks = Array.isArray(report.risks) ? report.risks.filter(Boolean) : [];
@@ -82,7 +82,7 @@ export function validateFinalSynthesis(report) {
       entry >= low && entry <= high && targets.length > 0 && targets.every(Number.isFinite) &&
       (decision === 'BUY' ? stop < entry && targets.every(x => x > entry) : stop > entry && targets.every(x => x < entry)) &&
       String(scenario?.invalidation || '').trim().length > 0;
-    if (!valid) throw Object.assign(new Error('Scénario Gemini incomplet : direction, zone, entrée, SL, TP ou invalidation incohérents.'), { code: 'FINAL_SCENARIO_INVALID' });
+    if (!valid) throw Object.assign(new Error('Scénario final incomplet : direction, zone, entrée, SL, TP ou invalidation incohérents.'), { code: 'FINAL_SCENARIO_INVALID' });
   }
   return { ...report, decision: veto ? 'WAIT' : decision, summary: summary.slice(0,5000),
     marketReading: String(report.marketReading || '').slice(0,10000),
@@ -102,5 +102,5 @@ export function analystRolePrompt(timeframe) {
 }
 
 export function arbitrationPrompt() {
-  return 'RÔLE ARBITRE FINAL INDÉPENDANT D’AUREVIA (Gemini est le fournisseur principal ; un fournisseur de secours explicitement identifié peut assurer ce rôle si Gemini est indisponible). Lis et confronte les quatre rapports complets H4, H1, M30 et M15. Ne fais jamais de vote majoritaire. Évalue la qualité des preuves, la cohérence des niveaux, la hiérarchie des unités de temps et les invalidations. H4 définit le contexte, H1 audite la structure, M30 apporte la lecture de liquidité, M15 porte la validation du scénario. Un désaccord n’impose pas automatiquement WAIT : tranche selon les preuves et explique pourquoi. En revanche, oppose un veto et choisis WAIT si les données sont incohérentes, si un rapport obligatoire est invalide, si le scénario M15 est invalidé ou si un risque critique n’est pas résolu. N’invente aucun prix. Le score 0–100 mesure la confluence qualitative, jamais la probabilité statistique de gain. Tu es le seul décideur final de l’analyse principale.';
+  return 'RÔLE ARBITRE FINAL INDÉPENDANT D’AUREVIA (OpenRouter est le fournisseur principal ; Cloudflare puis Groq peuvent assurer ce rôle en secours si le fournisseur précédent est indisponible). Lis et confronte les quatre rapports complets H4, H1, M30 et M15. Ne fais jamais de vote majoritaire. Évalue la qualité des preuves, la cohérence des niveaux, la hiérarchie des unités de temps et les invalidations. H4 définit le contexte, H1 audite la structure, M30 apporte la lecture de liquidité, M15 porte la validation du scénario. Un désaccord n’impose pas automatiquement WAIT : tranche selon les preuves et explique pourquoi. En revanche, oppose un veto et choisis WAIT si les données sont incohérentes, si un rapport obligatoire est invalide, si le scénario M15 est invalidé ou si un risque critique n’est pas résolu. N’invente aucun prix. Le score 0–100 mesure la confluence qualitative, jamais la probabilité statistique de gain. Tu es le seul décideur final de l’analyse principale.';
 }
