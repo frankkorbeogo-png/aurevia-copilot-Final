@@ -233,15 +233,15 @@ export async function runAureviaCollaboration({messages}){
  const STAGE_TIMEOUTS={cloudflare:5500,groq:3500,openrouter:5500};
  const SYNTHESIS_TIMEOUT_MS=5500;
  const SYNTHESIS_FALLBACK_TIMEOUT_MS=3000;
- const compactFrame=(tf,candleOverride=null)=>{
+ const compactFrame=(tf,candleOverride=null,includeDerived=true)=>{
   const f=frames[tf]||{},sourceCandles=Array.isArray(candleOverride)?candleOverride:f.candles;
   return {timeframe:tf,candleCount:sourceCandles.length,periodStart:sourceCandles[0]?.t||f.periodStart||null,periodEnd:sourceCandles.at(-1)?.t||f.periodEnd||null,
    candles:compactCandleHistory(sourceCandles,{precision:7,withTimestamps:true}),
-   indicators:boundedValue(f.indicators,{maxDepth:4,arrayLimit:8,stringLimit:260}),
-   structure:boundedValue(f.structure,{maxDepth:4,arrayLimit:8,stringLimit:260}),
-   patterns:boundedValue(f.patterns,{maxDepth:3,arrayLimit:8,stringLimit:200}),
-   fibonacci:boundedValue(f.fibonacci,{maxDepth:3,arrayLimit:6,stringLimit:180}),
-   volumeProfile:boundedValue(f.volumeProfile,{maxDepth:3,arrayLimit:6,stringLimit:180}),
+   indicators:includeDerived?boundedValue(f.indicators,{maxDepth:4,arrayLimit:8,stringLimit:260}):null,
+   structure:includeDerived?boundedValue(f.structure,{maxDepth:4,arrayLimit:8,stringLimit:260}):null,
+   patterns:includeDerived?boundedValue(f.patterns,{maxDepth:3,arrayLimit:8,stringLimit:200}):[],
+   fibonacci:includeDerived?boundedValue(f.fibonacci,{maxDepth:3,arrayLimit:6,stringLimit:180}):null,
+   volumeProfile:includeDerived?boundedValue(f.volumeProfile,{maxDepth:3,arrayLimit:6,stringLimit:180}):null,
    lastClose:f.candles.at(-1)?.close??null};
  };
  const parentOf={H1:'H4',M30:'H1',M15:'M30'};
@@ -259,7 +259,7 @@ export async function runAureviaCollaboration({messages}){
   const correspondingParent=parentTf?selectCorrespondingCandles(frames[parentTf].candles,frames[tf].candles):[];
   if(parentTf&&correspondingParent.length<30)throw Object.assign(new Error(tf+' : fenêtre correspondante '+parentTf+' insuffisante.'),{code:'TIMEFRAME_ALIGNMENT_INCOMPLETE',timeframe:tf,parentTimeframe:parentTf,received:correspondingParent.length});
   const payload={instrument:market.instrument,timeframe:tf,history:framePayload,
-   higherTimeframeReference:parentTf?compactFrame(parentTf,correspondingParent):null,
+   higherTimeframeReference:parentTf?compactFrame(parentTf,correspondingParent,false):null,
    alignment:parentTf?{childTimeframe:tf,parentTimeframe:parentTf,childPeriodStart:frames[tf].candles[0]?.t||frames[tf].periodStart,childPeriodEnd:frames[tf].candles.at(-1)?.t||frames[tf].periodEnd,matchingParentCandles:correspondingParent.length,method:'UTC candle-open timestamps within the child analysis window'}:null,
    previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
