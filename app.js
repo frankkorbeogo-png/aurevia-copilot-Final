@@ -255,7 +255,7 @@ function setSelectedSymbol(symbol){
   refreshSelectedQuote();
   mountTradingView();
   $('signalState').textContent='EN ATTENTE';
-  $('signalExplain').textContent=`${symbols[symbol].label} sélectionné. L’analyse complète attend les quatre unités obligatoires H4 (42), H1 (168), M30 (336) et M15 (jusqu’à 500 bougies clôturées), puis l’arbitrage final Cloudflare.`;
+  $('signalExplain').textContent=`${symbols[symbol].label} sélectionné. L’analyse complète attend les quatre unités obligatoires H4 (42), H1 (168), M30 (336) et M15 (jusqu’à 500 bougies clôturées), puis l’arbitrage final OpenRouter.`;
   const marketStatus=getMarketStatus(symbol);
   $('analyzeBtn').disabled=!marketStatus.tradable;
   $('analyzeStatus').textContent=marketStatus.tradable?'Paire sélectionnée · analyse en attente de votre demande.':`MARCHÉ FERMÉ · ${marketStatus.schedule}. Analyse désactivée jusqu’à la réouverture.`;
@@ -271,13 +271,13 @@ async function loadAnalysis(){
   if(!marketStatus.tradable){$('signalState').textContent='MARCHÉ FERMÉ';$('signalExplain').textContent=marketStatus.reason;$('analyzeStatus').textContent=`Analyse désactivée · ${marketStatus.schedule}`;if($('analyzeBtn'))$('analyzeBtn').disabled=true;return;}
   const analyzeButton=$('analyzeBtn'),analyzeStatus=$('analyzeStatus');
   if(analyzeButton){analyzeButton.disabled=true;analyzeButton.textContent='Analyse en cours…';}
-  if(analyzeStatus)analyzeStatus.textContent=`Chargement séquentiel H4 (42) → H1 (168) → M30 (336) → M15 (jusqu’à 500 bougies clôturées) · arbitrage final Cloudflare · confirmation M5 après mitigation…`;
-  $('signalState').textContent='ANALYSE MULTI-UNITÉS';$('signalExplain').textContent='Analyse séquentielle en cours : les quatre unités H4, H1, M30 et M15 sont obligatoires. Gemini arbitrera les quatre rapports ; M5 intervient séparément après mitigation.';$('probabilityValue').textContent='—';$('probabilityBar').style.width='0%';
+  if(analyzeStatus)analyzeStatus.textContent=`Chargement séquentiel H4 (42) → H1 (168) → M30 (336) → M15 (jusqu’à 500 bougies clôturées) · arbitrage final OpenRouter · confirmation M5 après mitigation…`;
+  $('signalState').textContent='ANALYSE MULTI-UNITÉS';$('signalExplain').textContent='Analyse séquentielle en cours : les quatre unités H4, H1, M30 et M15 sont obligatoires. OpenRouter arbitrera les quatre rapports, avec Cloudflare puis Groq en secours ; M5 intervient séparément après mitigation.';$('probabilityValue').textContent='—';$('probabilityBar').style.width='0%';
   let result;
   try{result=await loadInstrumentAnalysis(selectedSymbol);}finally{if(analyzeButton){analyzeButton.disabled=!getMarketStatus(selectedSymbol).tradable;analyzeButton.textContent='⌁ Analyser le marché';}}
   const state=getAnalysisState();
   if(result?.price){const price=$(`price-${selectedSymbol}`),change=$(`change-${selectedSymbol}`);if(price)price.textContent=Number(result.price).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});if(change)change.textContent=`Twelve Data · clôture M15 · ${result.status}`;}
-  $('chartSource').textContent='Pipeline obligatoire : H4 → H1 → M30 → M15 · arbitrage final Cloudflare · entrée M5 après mitigation';
+  $('chartSource').textContent='Pipeline obligatoire : H4 → H1 → M30 → M15 · arbitrage final OpenRouter · entrée M5 après mitigation';
   $('chartStatus').textContent=state.message||'Données externes';
   $('mtfRows').innerHTML=state.rows?.length?state.rows.map(r=>`<tr><td>${r.tf}</td><td>${r.ema200===null?'—':Number(r.ema200).toFixed(2)}</td><td>${r.rsi14===null?'—':Number(r.rsi14).toFixed(1)}</td><td>${escapeText(r.bias)} · ${escapeText(r.breaks)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty-cell">${state.tableMessage||'Données multi-timeframes indisponibles.'}</td></tr>`;
   const availablePlans=['buy','sell'].filter(side=>['IDENTIFIED','WATCH'].includes(state.scenarios?.[side]?.status));
@@ -1127,18 +1127,18 @@ $('addTradeBtn').addEventListener('click',()=>{const dialog=$('tradeDialog');$('
   $('adminUserSearch')?.addEventListener('input',()=>{clearTimeout(adminSearchTimer);adminSearchTimer=setTimeout(()=>loadAdminConsole(1,$('adminUserSearch').value),350);});
   $('adminRunAiDiagnostics')?.addEventListener('click',async()=>{
     const button=$('adminRunAiDiagnostics'),status=$('adminAiDiagnosticsStatus'),rows=$('adminAiDiagnosticsRows');
-    button.disabled=true;status.textContent='Interrogation parallèle des fournisseurs IA…';
+    button.disabled=true;status.textContent='Test des trois fournisseurs de la chaîne séquentielle…';
     rows.innerHTML='<tr><td colspan="5" class="empty-cell">Tests en cours…</td></tr>';
     try{
       const result=await adminRequest({action:'ai_provider_diagnostics'});
       const labels={OK:'OPÉRATIONNEL',NOT_CONFIGURED:'NON CONFIGURÉ',TIMEOUT:'DÉLAI DÉPASSÉ',NETWORK_ERROR:'ERREUR RÉSEAU',HTTP_ERROR:'ERREUR HTTP',INVALID_RESPONSE:'RÉPONSE INVALIDE'};
-      rows.innerHTML=(result.results||[]).map(item=>{
+      rows.innerHTML=(result.roles||result.results||[]).map(item=>{
         const state=labels[item.status]||item.status||'INCONNU';
-        const detail=[item.error,item.httpStatus?'HTTP '+item.httpStatus:null].filter(Boolean).join(' · ')||'Réponse JSON de test valide.';
+        const fallbackText=Array.isArray(item.fallbacks)?'Secours : '+item.fallbacks.map(f=>f.provider+(f.configured?(f.testOk?' ✓':' · non validé'):' · non configuré')).join(' → '):null;const detail=[item.role,item.error,item.httpStatus?'HTTP '+item.httpStatus:null,fallbackText].filter(Boolean).join(' · ')||'Réponse JSON de test valide.';
         return '<tr><td>'+escapeText(item.label||item.id)+'</td><td>'+escapeText(item.model||'—')+'</td><td><span class="admin-state '+(item.ok?'is-online':'is-offline')+'">'+escapeText(state)+'</span></td><td>'+(Number.isFinite(Number(item.latencyMs))?escapeText(String(item.latencyMs)+' ms'):'—')+'</td><td>'+escapeText(detail)+'</td></tr>';
       }).join('')||'<tr><td colspan="5" class="empty-cell">Aucun résultat retourné.</td></tr>';
       const ok=(result.results||[]).filter(item=>item.ok).length,total=(result.results||[]).length;
-      status.textContent='Test terminé · '+ok+'/'+total+' fournisseurs ont répondu correctement · '+(result.checkedAt?new Date(result.checkedAt).toLocaleString('fr-FR'):'');
+      status.textContent='Test terminé · '+ok+'/'+total+' rôles de la chaîne sont opérationnels · '+(result.checkedAt?new Date(result.checkedAt).toLocaleString('fr-FR'):'');
       status.dataset.state=ok===total?'ready':ok?'warning':'error';
     }catch(error){status.textContent='Diagnostic impossible : '+error.message;status.dataset.state='error';rows.innerHTML='<tr><td colspan="5" class="empty-cell">Le serveur n’a pas pu exécuter le diagnostic.</td></tr>';}
     finally{button.disabled=false;}
