@@ -214,7 +214,7 @@ export async function runAureviaCollaboration({messages}){
  const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']];
  const raw=messages.find(m=>m.role==='user')?.content||'{}';let market={};try{market=JSON.parse(raw);}catch{}
  const frames=market.frames||{};
- const counts={H4:42,H1:168,M30:336,M15:500};
+ const counts={H4:500,H1:500,M30:500,M15:500};
  for(const [tf] of order){
   const candles=frames[tf]?.candles;
   if(!Array.isArray(candles)||candles.length<30||candles.length>counts[tf])
@@ -226,10 +226,10 @@ export async function runAureviaCollaboration({messages}){
  const STAGE_TIMEOUTS={cloudflare:5500,groq:3500,openrouter:5500};
  const SYNTHESIS_TIMEOUT_MS=5500;
  const SYNTHESIS_FALLBACK_TIMEOUT_MS=3000;
- const compactFrame=(tf)=>{
-  const f=frames[tf]||{};
-  return {timeframe:tf,candleCount:f.candles.length,periodStart:f.periodStart||null,periodEnd:f.periodEnd||null,
-   candles:compactCandleHistory(f.candles,{precision:7,withTimestamps:true}),
+ const compactFrame=(tf,candleOverride=null)=>{
+  const f=frames[tf]||{},sourceCandles=Array.isArray(candleOverride)?candleOverride:f.candles;
+  return {timeframe:tf,candleCount:sourceCandles.length,periodStart:sourceCandles[0]?.t||f.periodStart||null,periodEnd:sourceCandles.at(-1)?.t||f.periodEnd||null,
+   candles:compactCandleHistory(sourceCandles,{precision:7,withTimestamps:true}),
    indicators:boundedValue(f.indicators,{maxDepth:4,arrayLimit:8,stringLimit:260}),
    structure:boundedValue(f.structure,{maxDepth:4,arrayLimit:8,stringLimit:260}),
    patterns:boundedValue(f.patterns,{maxDepth:3,arrayLimit:8,stringLimit:200}),
@@ -237,7 +237,8 @@ export async function runAureviaCollaboration({messages}){
    volumeProfile:boundedValue(f.volumeProfile,{maxDepth:3,arrayLimit:6,stringLimit:180}),
    lastClose:f.candles.at(-1)?.close??null};
  };
- const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
+ const parentOf={H1:'H4',M30:'H1',M15:'M30'};
+ const promptFor=(tf)=>`AUREVIA COPILOT — ${tf}. ${analystRolePrompt(tf)} Les données OHLC et indicateurs de ${tf} sont prioritaires. Pour H1/M30/M15, utilise aussi la fenêtre OHLC de l’unité supérieure jointe au payload : elle est extraite par timestamps pour correspondre à la période exacte de tes 500 bougies. Compare les structures sur cette période commune, sans utiliser les bougies supérieures hors fenêtre comme preuve de confirmation. Les rapports précédents sont des éléments à auditer, pas des vérités à recopier. Compare explicitement tes conclusions aux rapports reçus. N'affirme jamais avoir analysé une unité absente. Analyse uniquement les indicateurs réellement fournis. Retourne un rapport complet, autonome et vérifiable. JSON strict : {timeframe,decision,summary,marketReading,trend,trendStrength,structure,liquidity,keyLevels,indicators,scenarios:{buy,sell},selectedScenario,criticalBlockers:[],risks:[],agreements:[],disagreements:[],confidenceScore,reasoning}. Pour H4/H1/M30, ne prétends pas décider de l'entrée finale. Pour M15, BUY/SELL uniquement avec zone, entrée, SL, TP et invalidation défendables ; sinon WAIT. Score 0-100 qualitatif, jamais probabilité de gain.`;
  const FALLBACKS={H4:['groq','openrouter'],H1:['openrouter','cloudflare'],M30:['cloudflare','groq'],M15:['groq','openrouter']};
  const FALLBACK_TIMEOUT_MS=1500;
  const run=async(tf,id,prior)=>{
@@ -247,7 +248,17 @@ export async function runAureviaCollaboration({messages}){
   if(!primary){providerStatus[tf]={ok:false,provider:id,error:'Fournisseur principal non configuré'};}
   const framePayload=compactFrame(tf);
   // Keep the complete computed H1 structure and the full validated H1 candle window for Groq.
-  const payload={instrument:market.instrument,timeframe:tf,history:framePayload,previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
+  const parentTf=parentOf[tf]||null;
+  const childStart=Date.parse(frames[tf].candles[0]?.t||frames[tf].candles[0]?.time||'');
+  const childEnd=Date.parse(frames[tf].candles.at(-1)?.t||frames[tf].candles.at(-1)?.time||'');
+  const correspondingParent=parentTf&&Number.isFinite(childStart)&&Number.isFinite(childEnd)
+   ?frames[parentTf].candles.filter(c=>{const t=Date.parse(c?.t||c?.time||'');return Number.isFinite(t)&&t>=childStart&&t<=childEnd;})
+   :[];
+  if(parentTf&&correspondingParent.length<30)throw Object.assign(new Error(tf+' : fenêtre correspondante '+parentTf+' insuffisante.'),{code:'TIMEFRAME_ALIGNMENT_INCOMPLETE',timeframe:tf,parentTimeframe:parentTf,received:correspondingParent.length});
+  const payload={instrument:market.instrument,timeframe:tf,history:framePayload,
+   higherTimeframeReference:parentTf?compactFrame(parentTf,correspondingParent):null,
+   alignment:parentTf?{childTimeframe:tf,parentTimeframe:parentTf,childPeriodStart:frames[tf].candles[0]?.t||frames[tf].periodStart,childPeriodEnd:frames[tf].candles.at(-1)?.t||frames[tf].periodEnd,matchingParentCandles:correspondingParent.length,method:'UTC candle-open timestamps within the child analysis window'}:null,
+   previousReports:prior,macro:tf==='M15'?boundedValue(market.context?.macro,{maxDepth:3,arrayLimit:5,stringLimit:180}):undefined};
   const messagesForAI=[{role:'system',content:promptFor(tf,prior)},{role:'user',content:JSON.stringify(payload)}];
   const stageStarted=Date.now();
   const remaining=COLLABORATION_BUDGET_MS-(Date.now()-collaborationStarted);
