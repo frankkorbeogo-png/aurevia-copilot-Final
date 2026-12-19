@@ -26,7 +26,7 @@ export function selectClosedMarketCandles(candles,timezone,intervalMinutes,now=D
   const closeAt=stamp+intervalMinutes*60000;
   if(closeAt<=now)result.push(candle);
  }
- if(result.length<30)return {ok:false,candles:result,reason:'Moins de 30 bougies clôturées disponibles.'};
+ if(result.length<250)return {ok:false,candles:result,reason:'Moins de 250 bougies clôturées disponibles.'};
  return {ok:true,candles:result,excludedUnclosed:candles.length-result.length};
 }
 export function validateLatestClosedCandle(candles,timezone,intervalMinutes,{now=Date.now(),maxAgeIntervals=2.5}={}){
