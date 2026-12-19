@@ -56,6 +56,7 @@ test('la chaîne séquentielle transmet la fenêtre correspondante de l’unité
  assert.match(source,/higherTimeframeReference/);
  assert.match(source,/selectCorrespondingCandles/);
  assert.ok(source.includes("const parentOf={H1:'H4',M30:'H1',M15:'M30'}"));
- assert.ok(source.includes('const counts={H4:500,H1:500,M30:500,M15:500}'));
+ assert.match(source,/candles\.length<250/);
+ assert.match(source,/candles\.length>CANDLE_HISTORY_SIZE/);
  assert.ok(source.includes("const order=[['H4','cloudflare'],['H1','groq'],['M30','openrouter'],['M15','cloudflare']]"));
 });
