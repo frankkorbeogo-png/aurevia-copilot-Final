@@ -72,76 +72,54 @@ export async function handler(event){
   const action=String(body.action||'');
   if(action==='ai_provider_diagnostics'){
    const configured=configuredAIProviders(),byId=new Map(configured.map(provider=>[provider.id,provider]));
-   const expected=[['cloudflare','Cloudflare · H4'],['zai','Z.AI · H1'],['groq','Groq · M30'],['openrouter','OpenRouter · M15'],['gemini','Gemini · synthèse finale']];
-   const results=await Promise.all(expected.map(async([id,label])=>{
+   const expected=[
+    ['cloudflare','H4 · Cloudflare','H4 principal',['groq','openrouter']],
+    ['groq','H1 · Groq','H1 principal',['openrouter','cloudflare']],
+    ['openrouter','M30 · OpenRouter','M30 principal',['cloudflare','groq']],
+    ['cloudflare','M15 · Cloudflare','M15 principal',['groq','openrouter']],
+    ['openrouter','Synthèse finale · OpenRouter','Arbitre final',['cloudflare','groq']]
+   ];
+   const uniqueIds=[...new Set(expected.map(([id])=>id))];
+   const results=await Promise.all(uniqueIds.map(async id=>{
     const provider=byId.get(id);
-    if(!provider)return {id,label,status:'NOT_CONFIGURED',ok:false,error:'Clé ou configuration absente côté serveur.'};
+    if(!provider)return {id,status:'NOT_CONFIGURED',ok:false,error:'Clé ou configuration absente côté serveur.'};
     const started=Date.now();
     try{
      const headers={authorization:'Bearer '+provider.key,'content-type':'application/json'};
      if(id==='openrouter'){headers['HTTP-Referer']='https://aurevia-copilot-ia.netlify.app';headers['X-Title']='AUREVIA COPILOT · Diagnostic IA';}
-     const diagnosticMessages=[{role:'system',content:'Tu es un endpoint de diagnostic. Réponds avec exactement un objet JSON, sans raisonnement, sans Markdown et sans texte avant ou après.'},{role:'user',content:'Réponds exactement avec cet objet : {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}.'}];
-     const diagnosticBody={model:provider.model,temperature:0,stream:false,messages:diagnosticMessages};
+     const messages=[{role:'system',content:'Tu es un endpoint de diagnostic. Réponds uniquement avec un objet JSON valide.'},{role:'user',content:'Réponds exactement : {"ok":true,"test":"AUREVIA_DIAGNOSTIC"}'}];
+     const requestBody={model:provider.model,temperature:0,stream:false,messages};
      if(id==='groq'){
-      diagnosticBody.max_completion_tokens=256;
-      if(provider.model.startsWith('openai/gpt-oss-')){
-       diagnosticBody.reasoning_effort='low';
-       diagnosticBody.include_reasoning=false;
-       diagnosticBody.response_format={type:'json_object'};
-      }
-      }else {diagnosticBody.max_tokens=256;if(id==='zai'||id==='openrouter')diagnosticBody.response_format={type:'json_object'};}
-     // Diagnostic indépendant, mais même politique de reprise bornée que le moteur :
-     // Gemini 503 et Z.AI 429 (1302/1305) peuvent être transitoires.
-     // Le code Z.AI 1113 signale un quota/solde épuisé et ne doit jamais être retenté.
-     let response=null,payload=null,raw='',retryCount=0,providerCode='';
-     // Diagnostic indépendant : budget élargi pour éviter de confondre une réponse lente avec une panne.
-     // Z.AI 1305 est une surcharge amont : trois reprises espacées sont autorisées avant de déclarer l'échec.
-     const diagnosticStarted=Date.now(),diagnosticBudgetMs=26000;
-     const maxDiagnosticAttempts=id==='zai'?4:3;
-     for(let attempt=0;attempt<maxDiagnosticAttempts;attempt++){
-      const remaining=diagnosticBudgetMs-(Date.now()-diagnosticStarted);
-      if(remaining<1500)break;
-      const perAttemptTimeout=id==='gemini'?Math.min(10000,remaining-(attempt===0?4500:0)-1200):Math.min(id==='zai'?12000:id==='openrouter'?9500:6500,remaining-1200);
-      try{
-       response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(diagnosticBody),signal:AbortSignal.timeout(perAttemptTimeout)});
-       raw=await response.text();payload=null;try{payload=JSON.parse(raw);}catch{}
-       providerCode=String(payload?.error?.code??payload?.code??'');
-      }catch(error){
-       const timedOut=error?.name==='TimeoutError'||error?.name==='AbortError';
-       if(id==='gemini'&&timedOut&&attempt<1&&remaining>3500){retryCount++;await new Promise(resolve=>setTimeout(resolve,400));continue;}
-       throw error;
-      }
-      const providerMessage=String(payload?.error?.message||payload?.message||raw);
-      const retryGemini=id==='gemini'&&(response.status===503||(response.status===429&&!/billing|daily quota|per day|per month|quota exceeded|limit:\\s*0|payment required/i.test(providerMessage)&&/RESOURCE_EXHAUSTED|high demand|overloaded|rate.?limit|temporarily unavailable|try again/i.test(providerMessage)));
-      const retryZai=id==='zai'&&response.status===429&&['1302','1305'].includes(providerCode);
-      const retryable=retryGemini||retryZai;
-      const retryAfter=Number(response.headers.get('retry-after'));
-      const delay=Number.isFinite(retryAfter)&&retryAfter>0?Math.min(6000,retryAfter*1000):retryGemini?500:id==='zai'?[1200,2800,5200][attempt]||5200:350;
-      if(attempt<maxDiagnosticAttempts-1&&retryable&&remaining>delay+1800){retryCount++;await new Promise(resolve=>setTimeout(resolve,delay));continue;}
-      break;
-     }
-     if(!response)return {id,label,status:'TIMEOUT',ok:false,latencyMs:Date.now()-started,model:provider.model,retryCount,error:'Budget de diagnostic épuisé avant la réponse.'};
-     if(!response.ok){
-      const status=response.status;
-      const error=status===401||status===403?'Authentification ou permission refusée.':status===402?'Facturation requise.':status===404?'Modèle ou endpoint introuvable.':status===429&&id==='zai'&&providerCode==='1113'?'Quota ou solde Z.AI épuisé : vérifier la facturation.':status===429&&id==='zai'&&providerCode==='1302'?'Limite de fréquence Z.AI atteinte (1302), même après une reprise.':status===429&&id==='zai'&&providerCode==='1305'?'Service Z.AI temporairement surchargé (1305), même après une reprise.':status===429&&id==='gemini'?'Quota ou limite Gemini atteint (HTTP 429) : vérifier la consommation, la facturation et les limites du modèle.':status===429?'Quota ou limite de requêtes atteint.':status>=500?'Erreur temporaire du fournisseur, même après une reprise.':'Requête refusée par le fournisseur.';
-      return {id,label,status:'HTTP_ERROR',ok:false,httpStatus:status,providerCode:providerCode||null,retryCount,latencyMs:Date.now()-started,model:provider.model,error};
-     }
-      const message=payload?.choices?.[0]?.message||{},choice=payload?.choices?.[0]||{};
-      const extractText=value=>typeof value==='string'?value:Array.isArray(value)?value.map(part=>typeof part==='string'?part:extractText(part?.text??part?.content??part?.summary??'')).filter(Boolean).join('\n'):value&&typeof value==='object'?extractText(value.text??value.content??value.summary??''):'';
-      const content=[extractText(message.content),extractText(choice.text),extractText(message.reasoning),extractText(message.reasoning_details),extractText(message.analysis),extractText(payload?.output_text),extractText(payload?.output)].filter(Boolean).join('\n').trim();
-      let parsed=null,parseMode='direct';
-      const clean=content.replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
-      const candidates=[clean],firstBrace=clean.indexOf('{'),lastBrace=clean.lastIndexOf('}');
-      if(firstBrace>=0&&lastBrace>firstBrace&&clean.slice(firstBrace,lastBrace+1)!==clean)candidates.push(clean.slice(firstBrace,lastBrace+1));
-      for(let index=0;index<candidates.length&&!parsed;index++){try{parsed=JSON.parse(candidates[index]);parseMode=index===0?'direct':'embedded_json';}catch{}}
-      const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
-      return {id,label,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,retryCount,latencyMs:Date.now()-started,model:provider.model,parseMode,contentLength:content.length,finishReason:choice.finish_reason||null,error:valid?null:content?'Le fournisseur répond, mais le JSON de diagnostic attendu est absent ou invalide.':'Le fournisseur répond sans contenu textuel exploitable.'};
+      requestBody.max_completion_tokens=256;
+      if(provider.model.startsWith('openai/gpt-oss-')){requestBody.reasoning_effort='low';requestBody.include_reasoning=false;requestBody.response_format={type:'json_object'};}
+     }else{requestBody.max_tokens=256;if(id==='openrouter')requestBody.response_format={type:'json_object'};}
+     const response=await fetch(provider.url,{method:'POST',headers,body:JSON.stringify(requestBody),signal:AbortSignal.timeout(9000)});
+     const payload=await response.json().catch(()=>null);
+     if(!response.ok)return {id,status:'HTTP_ERROR',ok:false,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:response.status===429?'Quota ou limite de requêtes atteint.':response.status===401||response.status===403?'Authentification ou permission refusée.':'Le fournisseur a refusé la requête.'};
+     const message=payload?.choices?.[0]?.message||{};
+     const content=typeof message.content==='string'?message.content:Array.isArray(message.content)?message.content.map(x=>x?.text||'').join(' '):String(message.reasoning||'');
+     let parsed=null;try{parsed=JSON.parse(content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}catch{}
+     const valid=parsed?.ok===true&&parsed?.test==='AUREVIA_DIAGNOSTIC';
+     return {id,status:valid?'OK':'INVALID_RESPONSE',ok:valid,httpStatus:response.status,latencyMs:Date.now()-started,model:provider.model,error:valid?null:'Réponse JSON de diagnostic invalide ou vide.'};
     }catch(error){
      const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
-     return {id,label,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
+     return {id,status:timeout?'TIMEOUT':'NETWORK_ERROR',ok:false,latencyMs:Date.now()-started,model:provider.model,error:timeout?'Délai de réponse dépassé.':'Connexion au fournisseur impossible.'};
     }
    }));
-   return json(200,{ok:true,checkedAt:new Date().toISOString(),results});
+   const resultById=new Map(results.map(item=>[item.id,item]));
+   const roles=expected.map(([id,label,role,fallbackIds])=>({
+    id,label,role,provider:byId.get(id)?.name||id,model:byId.get(id)?.model||null,
+    ok:Boolean(resultById.get(id)?.ok),status:resultById.get(id)?.status||'NOT_CONFIGURED',
+    latencyMs:resultById.get(id)?.latencyMs??null,error:resultById.get(id)?.error||null,
+    fallbacks:fallbackIds.map(fallbackId=>({id:fallbackId,provider:byId.get(fallbackId)?.name||fallbackId,configured:Boolean(byId.get(fallbackId)),testOk:Boolean(resultById.get(fallbackId)?.ok)}))
+   }));
+   return json(200,{ok:true,checkedAt:new Date().toISOString(),chain:[
+    {timeframe:'H4',primary:'cloudflare',fallbacks:['groq','openrouter']},
+    {timeframe:'H1',primary:'groq',fallbacks:['openrouter','cloudflare']},
+    {timeframe:'M30',primary:'openrouter',fallbacks:['cloudflare','groq']},
+    {timeframe:'M15',primary:'cloudflare',fallbacks:['groq','openrouter']},
+    {timeframe:'SYNTHESIS',primary:'openrouter',fallbacks:['cloudflare','groq']}
+   ],results,roles});
   }
   if(action==='telegram_bot_check'){
    const token=env('TELEGRAM_BOT_TOKEN'),secret=env('TELEGRAM_WEBHOOK_SECRET');
